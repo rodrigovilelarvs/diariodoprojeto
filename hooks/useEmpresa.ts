@@ -197,7 +197,7 @@ export function useAtualizarAssinaturasProjeto() {
 // ════════════════════════════════════════
 
 export function useRdos(
-  filtros?: { projetoId?: string; grupo?: string; status?: string; pagina?: number; por?: number; sortBy?: string; sortDir?: string; data?: string; busca?: string; contagens?: boolean },
+  filtros?: { projetoId?: string; grupo?: string; status?: string; pagina?: number; por?: number; sortBy?: string; sortDir?: string; data?: string; dataInicio?: string; dataFim?: string; busca?: string; contagens?: boolean },
   opcoes?: { enabled?: boolean },
 ) {
   const params = new URLSearchParams()
@@ -209,6 +209,8 @@ export function useRdos(
   if (filtros?.sortBy)    params.set('sortBy',    filtros.sortBy)
   if (filtros?.sortDir)   params.set('sortDir',   filtros.sortDir)
   if (filtros?.data)      params.set('data',      filtros.data)
+  if (filtros?.dataInicio) params.set('dataInicio', filtros.dataInicio)
+  if (filtros?.dataFim)    params.set('dataFim',    filtros.dataFim)
   if (filtros?.busca)     params.set('busca',     filtros.busca)
   if (filtros?.contagens) params.set('contagens', '1')
 

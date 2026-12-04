@@ -62,6 +62,32 @@ test('projeto concluído baixa todos os RDOs em PDF (rascunho marcado no nome)',
   await expect(page.getByText('3 RDO(s) baixados em .zip!')).toBeVisible()
 })
 
+test('lista de RDOs: baixa em .zip os RDOs do projeto no período escolhido; sem projeto o lote fica desligado', async ({ page }) => {
+  await login(page)
+  await simularStorage(page)
+  await page.goto('/rdos')
+  await expect(page.getByTestId('baixar-lote')).toBeDisabled()
+
+  await page.goto(`/rdos?projetoId=${PROJETO_CONCLUIDO_ID}`)
+  const botao = page.getByTestId('baixar-lote')
+  await expect(botao).toContainText('· 3')
+  await expect(async () => {
+    await page.getByLabel('Período: de').fill('2026-08-11')
+    await page.getByLabel('Período: até').fill('2026-08-12')
+    await expect(botao).toContainText('· 2', { timeout: 1500 })
+  }).toPass({ timeout: 20_000 })
+  page.once('dialog', d => d.accept())
+  const { nomeArq, entradas } = await baixarZip(page, /Baixar RDOs \(ZIP\)/)
+  expect(nomeArq).toBe('RDOs_Obra-Concluida-E2E_2026-08-11_a_2026-08-12.zip')
+  expect(entradas).toEqual(['RDO_0002_Obra-Concluida-E2E.pdf', 'RDO_0003_Obra-Concluida-E2E_RASCUNHO.pdf'])
+
+  // o status também vale: só os aprovados
+  await page.locator('select').filter({ has: page.locator('option[value="APROVADO"]') }).selectOption('APROVADO')
+  await expect(botao).toContainText('· 1')
+  // o download individual continua na linha
+  await expect(page.getByRole('button', { name: /PDF/ }).first()).toBeVisible()
+})
+
 test('projeto concluído baixa fotos, vídeos e arquivos em pastas por dia, avisando o que falhou', async ({ page }) => {
   await login(page)
   await simularStorage(page)

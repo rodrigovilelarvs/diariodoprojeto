@@ -91,6 +91,7 @@ async function main() {
       } else if (p === '/api/app/rdos') {
         const j = JSON.parse(body)
         let rows = rdosVar()
+        if (url.searchParams.get('projetoId') === 'p1') rows = rows.filter(r => r.projeto.id === 'px0').map(r => ({ ...r, projeto: { ...r.projeto, id: 'p1' } }))
         // contagem por status dos cartões da lista (de todas as páginas, sem o filtro de status)
         const porStatus = {}; for (const r of rows) porStatus[r.status] = (porStatus[r.status] ?? 0) + 1
         const st = url.searchParams.get('status'); if (st) rows = rows.filter(r => r.status === st)
@@ -148,7 +149,7 @@ async function main() {
   if (quer('projeto')) { await go('/projetos/p1'); await shot('projeto-visao-geral') }
   if (quer('acesso')) { await go('/projetos/p1/acesso'); await shot('projeto-acesso') }
   if (quer('assinaturas')) { await go('/projetos/p1/assinaturas'); await page.getByText('Pré-definida').click(); await shot('projeto-assinaturas', { wait: 700 }) }
-  if (quer('lista-rdos')) { await go('/rdos'); await shot('lista-rdos') }
+  if (quer('lista-rdos')) { await go('/rdos?projetoId=p1'); await shot('lista-rdos') }
   if (quer('aprovacao-lista')) { await go('/aprovacao'); await shot('aprovacao-lista') }
   if (quer('relatorios')) { await go('/relatorios', 2500); await shot('relatorios') }
   if (quer('tarefas')) { await go('/tarefas'); await shot('tarefas') }

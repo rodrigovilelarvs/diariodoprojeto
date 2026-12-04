@@ -601,7 +601,7 @@ const fakeDbBase = {
     },
     findMany: async ({ where, take }: any) => {
       const projetoId = where?.projetoId ?? where?.projeto?.id
-      if (projetoId in PROJETOS_CONCLUIDOS) return [...rdosConcluido.values()].filter(r => r.projetoId === projetoId)
+      if (projetoId in PROJETOS_CONCLUIDOS) return rdosConcluidoFiltrados(projetoId, where)
       let lista = [...rdosCriados.values()]
       if (projetoId) lista = lista.filter(r => r.projetoId === projetoId)
       // Filtros usados pela tela de relatórios — sem isso, um RDO criado
@@ -616,7 +616,7 @@ const fakeDbBase = {
       }
       return take ? lista.slice(0, take) : lista
     },
-    count: async () => rdosCriados.size,
+    count: async ({ where }: any = {}) => (where?.projetoId in PROJETOS_CONCLUIDOS ? rdosConcluidoFiltrados(where.projetoId, where).length : rdosCriados.size),
     // contagem por status (cartões da lista de RDOs)
     groupBy: async ({ where }: any) => {
       const projetoId = typeof where?.projetoId === 'string' ? where.projetoId : undefined
@@ -633,6 +633,15 @@ const fakeDbBase = {
   // A criação de RDO roda dentro de $transaction — implementado fora do
   // `modelo()` acima porque precisa persistir estado entre a chamada de
   // criação e o findUnique/findFirst subsequentes na mesma request.
+}
+
+// RDOs dos projetos concluídos com os filtros da lista (status e período), como o banco faria
+function rdosConcluidoFiltrados(projetoId: string, where: any) {
+  return [...rdosConcluido.values()].filter(r => r.projetoId === projetoId
+    && (typeof where?.status !== 'string' || r.status === where.status)
+    && (!where?.status?.in || where.status.in.includes(r.status))
+    && (!where?.data?.gte || r.data >= where.data.gte)
+    && (!where?.data?.lte || r.data <= where.data.lte))
 }
 
 // assinante do projeto como a API devolve ({ id, nome, email, perfil }) a partir do id

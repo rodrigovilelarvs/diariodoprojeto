@@ -209,6 +209,13 @@ input.fi-no-spin {
 .sw i   { position: absolute; left: 8px; top: 50%; transform: translateY(-50%); font-size: 13px; color: var(--tm); pointer-events: none; }
 .si     { width: 100%; padding: 6px 9px 6px 27px; border-radius: var(--r); border: .5px solid var(--bs); background: var(--s2); color: var(--tp); font-size: 12px; font-family: inherit; }
 .si:focus { outline: none; border-color: var(--ba); }
+.periodo-datas { display: flex; align-items: center; gap: 6px; flex: 0 1 360px; min-width: 0; }
+.periodo-datas input { flex: 1; min-width: 0; }
+@media (max-width: 640px) {
+  .periodo-datas { flex-basis: 100%; }
+  .periodo-datas .periodo-rotulo { display: none; }
+  .periodo-datas input.fsel { padding-left: 6px; padding-right: 4px; }
+}
 .fsel { padding: 6px 9px; border-radius: var(--r); border: .5px solid var(--bs); background: var(--s2); color: var(--tp); font-size: 12px; font-family: inherit; }
 .autocomplete-opt { padding: 7px 10px; cursor: pointer; display: flex; gap: 8px; align-items: center; font-size: 12px; border-bottom: .5px solid var(--b); }
 .autocomplete-opt:last-child { border-bottom: none; }

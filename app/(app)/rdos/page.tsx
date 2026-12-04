@@ -1,7 +1,7 @@
 'use client'
 // src/app/rdos/page.tsx — Lista de RDOs
 
-import { Suspense, useEffect, useState } from 'react'
+import { Suspense, useEffect, useMemo, useState } from 'react'
 import Link from 'next/link'
 import { useRouter, useSearchParams } from 'next/navigation'
 import { useRdos, useProjetos } from '@/hooks/useEmpresa'
@@ -11,7 +11,9 @@ import { Topbar }  from '@/components/layout/Topbar'
 import { KpiCard, RdoStatusBadge, Skeleton, AutocompleteSearchInput } from '@/components/ui'
 import { toast }   from 'sonner'
 import { gerarPdfRdo } from '@/lib/pdf'
-import { api } from '@/lib/api'
+import { api, mensagemErro } from '@/lib/api'
+import { baixarTodosRdosPdf } from '@/lib/download-projeto'
+import { atalhosDePeriodo } from '@/lib/horas-relatorio'
 import { numeroRdo, fmtData } from '@/lib/format'
 import { urlDoRdo } from '@/lib/rdo-display'
 import type { Rdo } from '@/lib/types'
@@ -42,6 +44,12 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
   const [grupo, setGrupo] = useState(() => searchParams.get('grupo') ?? '')
   const [projetoId, setProjetoId] = useState(() => projetoIdFixo ?? searchParams.get('projetoId') ?? '')
   const [pagina, setPagina] = useState(1)
+  // Período (data do RDO): filtra a lista e o download em lote
+  const [dataInicio, setDataInicio] = useState(() => searchParams.get('dataInicio') ?? '')
+  const [dataFim, setDataFim] = useState(() => searchParams.get('dataFim') ?? '')
+  const atalhos = useMemo(() => atalhosDePeriodo(new Date().toLocaleDateString('en-CA', { timeZone: 'America/Sao_Paulo' })), [])
+  const mudarPeriodo = (inicio: string, fim: string) => { setDataInicio(inicio); setDataFim(fim); setPagina(1) }
+  const [baixando, setBaixando] = useState<{ feito: number; total: number } | null>(null)
   const [sortBy, setSortBy]   = useState<'numero' | 'projeto' | 'grupo' | 'data' | 'gestor' | 'status'>('numero')
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc')
 
@@ -74,7 +82,7 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
   const { data: projetos } = useProjetos()
   const grupos = Array.from(new Set((projetos ?? []).map(p => p.grupo).filter(Boolean) as string[])).sort()
 
-  const { data, isLoading } = useRdos({ status: status || undefined, projetoId: projetoId || undefined, grupo: grupo || undefined, busca: buscaAplicada || undefined, pagina, sortBy, sortDir, contagens: true })
+  const { data, isLoading } = useRdos({ status: status || undefined, projetoId: projetoId || undefined, grupo: grupo || undefined, busca: buscaAplicada || undefined, dataInicio: dataInicio || undefined, dataFim: dataFim || undefined, pagina, sortBy, sortDir, contagens: true })
   const nomeProjetoFiltrado = data?.rdos.find(r => r.projeto.id === projetoId)?.projeto.nome
 
   const rdos    = data?.rdos ?? []
@@ -105,6 +113,25 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
   async function handleNovoRdo() {
     // Abre a janela de Novo RDO (com o projeto do filtro, se houver)
     abrirNovoRdo({ projetoId: projetoId || undefined })
+  }
+
+  // Download em lote: os RDOs do projeto que o filtro mostra (todas as páginas), um PDF por RDO em um .zip
+  const nomeProjeto = (projetos ?? []).find(p => p.id === projetoId)?.nome ?? nomeProjetoFiltrado ?? 'projeto'
+  async function handleBaixarLote() {
+    if (!projetoId || totalLista === 0) return
+    if (!window.confirm(`Baixar ${totalLista} RDO(s) de "${nomeProjeto}" em um arquivo .zip (um PDF por RDO)?`)) return
+    setBaixando({ feito: 0, total: totalLista })
+    try {
+      const r = await baixarTodosRdosPdf(projetoId, nomeProjeto, session?.tenantNome, (feito, total) => setBaixando({ feito, total }), {
+        status: status || undefined, grupo: grupo || undefined, busca: buscaAplicada || undefined, dataInicio: dataInicio || undefined, dataFim: dataFim || undefined,
+      })
+      if (r.falhas.length > 0) toast.warning(`${r.baixados} RDO(s) baixados; ${r.falhas.length} não puderam ser gerados (veja a lista dentro do .zip).`)
+      else toast.success(`${r.baixados} RDO(s) baixados em .zip!`)
+    } catch (err) {
+      toast.error(mensagemErro(err, 'Erro ao baixar os RDOs.'))
+    } finally {
+      setBaixando(null)
+    }
   }
 
   const [exportandoId, setExportandoId] = useState<string | null>(null)
@@ -153,7 +180,7 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
             </select>
           )}
           {!modoAprovacao && (
-            <select className="fsel" value={status} onChange={e => setStatus(e.target.value)}>
+            <select className="fsel" value={status} onChange={e => { setStatus(e.target.value); setPagina(1) }}>
               <option value="">Todos os status</option>
               <option value="APROVADO">Aprovado</option>
               <option value="PENDENTE_APROVACAO">Pendente</option>
@@ -168,6 +195,36 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
             </button>
           )}
         </div>
+
+        {!modoAprovacao && (
+          <div className="fr-row" data-testid="periodo-rdos" style={{ flexWrap: 'wrap', alignItems: 'center' }}>
+            {/* as duas datas andam juntas (no celular ocupam a linha inteira) */}
+            <span className="periodo-datas">
+              <span className="periodo-rotulo" style={{ fontSize: 11, color: 'var(--tm)' }}>Período:</span>
+              <input type="date" className="fsel" aria-label="Período: de" value={dataInicio} max={dataFim || undefined} onChange={e => mudarPeriodo(e.target.value, dataFim)} />
+              <span style={{ fontSize: 11, color: 'var(--tm)' }}>até</span>
+              <input type="date" className="fsel" aria-label="Período: até" value={dataFim} min={dataInicio || undefined} onChange={e => mudarPeriodo(dataInicio, e.target.value)} />
+            </span>
+            {atalhos.map(a => {
+              const ativo = dataInicio === a.inicio && dataFim === a.fim
+              return (
+                <button key={a.id} type="button" className="btn btn-sm" aria-pressed={ativo} onClick={() => mudarPeriodo(a.inicio, a.fim)}
+                  style={ativo ? { borderColor: 'var(--ta)', color: 'var(--ta)', fontWeight: 600 } : undefined}>
+                  {a.rotulo}
+                </button>
+              )
+            })}
+            {(dataInicio || dataFim) && (
+              <button type="button" className="btn btn-sm" onClick={() => mudarPeriodo('', '')}><i className="ti ti-x" /> Limpar período</button>
+            )}
+            <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+              {!projetoId && <span style={{ fontSize: 11, color: 'var(--tm)' }}>Escolha um projeto para baixar em lote</span>}
+              <button type="button" className="btn btn-sm" data-testid="baixar-lote" onClick={handleBaixarLote} disabled={!projetoId || isLoading || totalLista === 0 || !!baixando}>
+                <i className="ti ti-file-download" /> {baixando ? `Gerando RDOs... ${baixando.feito}/${baixando.total}` : `Baixar RDOs (ZIP)${projetoId && totalLista > 0 ? ` · ${totalLista}` : ''}`}
+              </button>
+            </span>
+          </div>
+        )}
 
         <div className="tw tw-rdos">
           <table className="tbl">

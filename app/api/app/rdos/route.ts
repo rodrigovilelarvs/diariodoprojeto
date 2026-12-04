@@ -46,6 +46,10 @@ export async function GET(req: NextRequest) {
   const sortBy    = searchParams.get('sortBy')  ?? 'numero'
   const sortDir   = searchParams.get('sortDir') === 'asc' ? 'asc' : 'desc'
   const dataParam = searchParams.get('data') ?? undefined
+  // período pela data do RDO (o dia trabalhado)
+  const dataValida = (v: string | null) => (v && /^\d{4}-\d{2}-\d{2}$/.test(v) && !Number.isNaN(Date.parse(v)) ? new Date(v) : undefined)
+  const dataInicio = dataValida(searchParams.get('dataInicio'))
+  const dataFim = dataValida(searchParams.get('dataFim'))
   const grupo     = searchParams.get('grupo')  ?? undefined
   const busca     = filtroBuscaRdo(searchParams.get('busca'))
 
@@ -75,7 +79,7 @@ export async function GET(req: NextRequest) {
   const whereSemStatus = {
     projeto: { tenantId, ...(grupo ? { grupo } : {}) },
     ...(projetoId ? { projetoId } : projetosExcluidos.length > 0 ? { projetoId: { notIn: projetosExcluidos } } : {}),
-    ...(dataParam ? { data: new Date(dataParam) } : {}),
+    ...(dataParam ? { data: new Date(dataParam) } : dataInicio || dataFim ? { data: { ...(dataInicio ? { gte: dataInicio } : {}), ...(dataFim ? { lte: dataFim } : {}) } } : {}),
     ...(busca     ? { OR: busca } : {}),
   }
   const filtroVisualizador = soEnviados ? { status: { in: STATUS_RDO_VISIVEIS_AO_VISUALIZADOR } } : {}

@@ -74,19 +74,25 @@ function nomePdfNoZip(nomeArq: string, status: string): string {
   return nomeArq.replace(/\.pdf$/i, `_${status}.pdf`)
 }
 
-// ── Todos os RDOs do projeto, um PDF por RDO, dentro de um .zip ──
+// Filtros do download de RDOs (os mesmos da Lista de RDOs); período pela data do RDO
+export interface FiltrosDownloadRdos {
+  status?: string; grupo?: string; busca?: string; dataInicio?: string; dataFim?: string
+}
+
+// ── RDOs do projeto (todos, ou os do filtro/período), um PDF por RDO, dentro de um .zip ──
 export async function baixarTodosRdosPdf(
   projetoId: string,
   projetoNome: string,
   tenantNome: string | undefined,
   onProgresso?: (feito: number, total: number) => void,
+  filtros: FiltrosDownloadRdos = {},
 ): Promise<ResultadoDownload> {
   const { default: JSZip } = await import('jszip')
 
-  const lista = await api.get<{ rdos: { id: string; numero: number }[] }>(
-    `/api/app/rdos?projetoId=${projetoId}&por=100000&sortBy=numero&sortDir=asc`,
-  )
-  if (lista.rdos.length === 0) throw new Error('Nenhum RDO encontrado neste projeto.')
+  const params = new URLSearchParams({ projetoId, por: '100000', sortBy: 'numero', sortDir: 'asc' })
+  for (const [chave, valor] of Object.entries(filtros)) if (valor) params.set(chave, valor)
+  const lista = await api.get<{ rdos: { id: string; numero: number }[] }>(`/api/app/rdos?${params}`)
+  if (lista.rdos.length === 0) throw new Error('Nenhum RDO encontrado para baixar.')
 
   const zip = new JSZip()
   const falhas: string[] = []
@@ -112,7 +118,9 @@ export async function baixarTodosRdosPdf(
     zip.file('RDOS_NAO_GERADOS.txt', textoFalhas('RDOs que não puderam ser gerados em PDF:', falhas))
   }
 
-  baixarBlob(await zip.generateAsync({ type: 'blob' }), `RDOs_${slugify(projetoNome)}.zip`)
+  // o período entra no nome do arquivo, para não confundir um recorte com o projeto inteiro
+  const periodo = filtros.dataInicio || filtros.dataFim ? `_${filtros.dataInicio ?? 'inicio'}_a_${filtros.dataFim ?? 'hoje'}` : ''
+  baixarBlob(await zip.generateAsync({ type: 'blob' }), `RDOs_${slugify(projetoNome)}${periodo}.zip`)
   return { baixados, falhas, partes: 1 }
 }
 
