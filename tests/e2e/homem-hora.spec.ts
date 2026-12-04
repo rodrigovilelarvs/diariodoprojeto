@@ -391,6 +391,14 @@ test('exportação com vários RDOs no dia: cada descrição vem em cima da mão
     await page.getByLabel('Data final').fill('2028-03-07')
     await page.locator('select').filter({ has: page.locator('option[value="TODOS"]') }).selectOption('TODOS')
     await expect(page.getByTestId('tabela-horas')).toContainText('07/03/2028')
+    // na tela, ao abrir o dia: a descrição de cada RDO vem em cima da própria mão de obra
+    await page.getByTestId('tabela-horas').locator('tr[data-tipo-dia]', { hasText: '07/03/2028' }).click()
+    await expect(page.getByTestId('faixa-rdo')).toHaveCount(2)
+    const naOrdem = /Servico do patamar[\s\S]*Ana[\s\S]*Servico dos guarda corpos[\s\S]*Bruno/
+    await expect(page.getByTestId('tabela-horas')).toContainText(naOrdem)
+    await page.setViewportSize({ width: 390, height: 800 })
+    await expect(page.getByTestId('cartoes-horas')).toContainText(naOrdem)
+    await page.setViewportSize({ width: 1280, height: 800 })
 
     const [planilha] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar planilha' }).click()])
     const csv = readFileSync(await planilha.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n').map(l => l.split(';'))

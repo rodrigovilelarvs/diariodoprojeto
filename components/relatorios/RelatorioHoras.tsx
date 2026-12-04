@@ -294,11 +294,15 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
                               {['Nome', 'Função', ...(mostraProjetoDetalhe ? ['Projeto'] : []), 'Horário', 'Tipo da hora', ...(temQtd ? ['Qtd.'] : []), 'Horas', 'Noturnas', ...(temValor ? ['Valor'] : [])].map(h => (
                                 <div key={h} style={{ fontSize: 10, color: 'var(--tm)', textTransform: 'uppercase', letterSpacing: '.04em', paddingBottom: 3, borderBottom: '.5px solid var(--b)', ...(colunasDireita.includes(h) ? celulaDir : {}) }}>{h}</div>
                               ))}
-                              {d.linhas.map((l, i) => {
+                              {/* um bloco por RDO: a descrição das atividades em cima e a mão de obra daquele serviço abaixo */}
+                              {agruparPorRdo(d.linhas, d.atividades).map((g, _, grupos) => (
+                              <Fragment key={g.rdoId}>
+                              {(g.texto || grupos.length > 1) && <FaixaRdo rdo={g.rdo} projeto={g.projeto} texto={g.texto} style={{ gridColumn: '1 / -1', marginTop: 4 }} />}
+                              {g.linhas.map((l, i) => {
                                 const extra = l.tipoHora === 'EXTRA'
                                 const { pessoa, funcao } = partesDoNome(l.funcao)
                                 return (
-                                  <Fragment key={d.data + i}>
+                                  <Fragment key={g.rdoId + i}>
                                     <div style={{ fontWeight: 600, color: 'var(--tp)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={l.funcao}>
                                       {pessoa}
                                     </div>
@@ -319,6 +323,8 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
                                   </Fragment>
                                 )
                               })}
+                              </Fragment>
+                              ))}
                             </div>
                           </td>
                         </tr>
@@ -362,6 +368,16 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
           </>)}
         </>
       )}
+    </div>
+  )
+}
+
+// Faixa de cada RDO no detalhe do dia: o que foi executado, acima da mão de obra daquele serviço
+function FaixaRdo({ rdo, projeto, texto, style }: { rdo: number; projeto: string; texto: string; style?: CSSProperties }) {
+  return (
+    <div data-testid="faixa-rdo" style={{ minWidth: 0, padding: '6px 10px', borderRadius: 'var(--r)', background: 'color-mix(in srgb, var(--ta) 9%, transparent)', ...style }}>
+      <div style={{ fontSize: 10, fontWeight: 600, color: 'var(--ta)' }}>RDO #{numeroRdo(rdo)} · {projeto} · Atividades executadas</div>
+      <div style={{ fontSize: 11, color: texto ? 'var(--tp)' : 'var(--tm)', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>{texto || 'sem descrição neste RDO'}</div>
     </div>
   )
 }
@@ -418,7 +434,10 @@ function CartoesDias({ semanas, totais, temValor, abertos, alternar, semDados, s
                 </div>
                 {aberto && (
                   <div style={{ borderTop: '.5px solid var(--b)', padding: '6px 12px 10px' }}>
-                    {d.linhas.map((l, i) => {
+                    {agruparPorRdo(d.linhas, d.atividades).map((g, _, grupos) => (
+                    <Fragment key={g.rdoId}>
+                    {(g.texto || grupos.length > 1) && <FaixaRdo rdo={g.rdo} projeto={g.projeto} texto={g.texto} style={{ margin: '6px 0 2px' }} />}
+                    {g.linhas.map((l, i) => {
                       const extra = l.tipoHora === 'EXTRA'
                       const { pessoa, funcao } = partesDoNome(l.funcao)
                       return (
@@ -438,6 +457,8 @@ function CartoesDias({ semanas, totais, temValor, abertos, alternar, semDados, s
                         </div>
                       )
                     })}
+                    </Fragment>
+                    ))}
                   </div>
                 )}
               </div>
