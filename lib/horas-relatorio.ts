@@ -82,6 +82,22 @@ export function agruparPorRdo<L extends { rdoId: string; rdo: number; projeto: s
   return Array.from(grupos.values())
 }
 
+// O relatório de uma pessoa: os dias em que ela trabalhou e, em cada dia, as linhas dela separadas por RDO
+// (com as atividades executadas daquele serviço)
+type LinhaDePessoa = { funcao: string; rdoId: string; rdo: number; projeto: string; horas: number }
+export function detalheDaPessoa<D extends { linhas: LinhaDePessoa[]; atividades: Array<{ rdoId: string; texto: string }> }>(
+  dias: D[], funcao: string,
+): Array<{ dia: D; grupos: GrupoRdo<D['linhas'][number]>[]; horas: number }> {
+  return dias.flatMap(dia => {
+    const linhas: D['linhas'][number][] = dia.linhas.filter(l => l.funcao === funcao)
+    if (linhas.length === 0) return []
+    return [{ dia, grupos: agruparPorRdo(linhas, dia.atividades), horas: Math.round(linhas.reduce((s, l) => s + l.horas, 0) * 100) / 100 }]
+  })
+}
+
+// Texto de várias linhas em uma só (planilha)
+export const textoCorrido = (texto: string) => texto.split('\n').map(t => t.trim()).filter(Boolean).join(' / ')
+
 export interface AtalhoPeriodo { id: string; rotulo: string; inicio: string; fim: string }
 
 // Atalhos de período a partir da data de hoje (AAAA-MM-DD)

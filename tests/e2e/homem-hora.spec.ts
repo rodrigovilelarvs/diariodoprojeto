@@ -417,12 +417,26 @@ test('exportação com vários RDOs no dia: cada descrição vem em cima da mão
     // (os nomes também aparecem no aviso de funções sem valor, antes da tabela: olha o trecho entre as descrições)
     // com a aba "Por pessoa" aberta, o PDF é o relatório por pessoa
     await page.getByTestId('visao-pessoa').click()
+    // na tela: abrir a pessoa mostra os dias dela com as atividades do RDO em que trabalhou (e só dele)
+    await page.getByTestId('tabela-pessoas').locator('tbody tr', { hasText: 'Ana' }).click()
+    await expect(page.getByTestId('detalhe-pessoa')).toContainText('Servico do patamar')
+    await expect(page.getByTestId('detalhe-pessoa')).not.toContainText('Servico dos guarda corpos')
+    await page.getByTestId('alternar-pessoas').click()
+    await expect(page.getByTestId('detalhe-pessoa')).toHaveCount(2)
+    // planilha por pessoa: um bloco separado para cada uma, com as atividades e o total
+    const [planilhaPessoas] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar planilha' }).click()])
+    const csvPessoas = readFileSync(await planilhaPessoas.path(), 'utf8')
+    expect(csvPessoas).toMatch(/Ana;Soldadora;07\/03\/2028[^\n]*Atividades executadas: Servico do patamar[\s\S]*TOTAL Ana;[\s\S]*Atividades executadas: Servico dos guarda corpos[\s\S]*TOTAL Bruno;/)
     const [porPessoa] = await Promise.all([page.waitForEvent('download'), page.getByTestId('exportar-pdf-horas').click()])
     expect(porPessoa.suggestedFilename()).toBe('Horas-por-pessoa_2028-03-07_2028-03-07.pdf')
     const pdfPessoas = readFileSync(await porPessoa.path(), 'latin1')
     expect(pdfPessoas).toContain('Resumo por pessoa')
-    expect(pdfPessoas).toContain('Caldeireiro')
-    expect(pdfPessoas).not.toContain('Servico do patamar')
+    // depois do resumo, cada pessoa em sua página, só com as atividades dos RDOs dela
+    const daAna = pdfPessoas.lastIndexOf('Ana - Soldadora'), doBruno = pdfPessoas.lastIndexOf('Bruno - Caldeireiro')
+    expect(doBruno).toBeGreaterThan(daAna)
+    expect(pdfPessoas.slice(daAna, doBruno)).toContain('Servico do patamar')
+    expect(pdfPessoas.slice(daAna, doBruno)).not.toContain('Servico dos guarda corpos')
+    expect(pdfPessoas.slice(doBruno)).toContain('Servico dos guarda corpos')
 
     const primeiro = pdf.indexOf('Servico do patamar'), segundo = pdf.indexOf('Servico dos guarda corpos')
     expect(primeiro).toBeGreaterThan(0)

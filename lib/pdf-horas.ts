@@ -5,7 +5,7 @@
 import type { RelatorioHoras } from '@/hooks/useEmpresa'
 import { fmtData, numeroRdo } from '@/lib/format'
 import { NOME_DIA_SEMANA } from '@/lib/feriados'
-import { agruparPorRdo, agruparPorSemana } from '@/lib/horas-relatorio'
+import { agruparPorRdo, agruparPorSemana, detalheDaPessoa } from '@/lib/horas-relatorio'
 import { ADICIONAL_NOTURNO_PERCENTUAL } from '@/lib/homem-hora'
 import { COR } from '@/lib/pdf'
 
@@ -212,6 +212,67 @@ export async function gerarPdfHoras(
       footStyles: { fillColor: COR.s2, textColor: COR.tp, fontStyle: 'bold' },
       columnStyles: Object.fromEntries(larguras.map((cellWidth, i) => [textos.length + i, { cellWidth }])),
     })
+  }
+
+  // ── Relatório de cada pessoa, em páginas separadas (dá para entregar a folha de cada uma) ──
+  if (porPessoa) {
+    for (const p of dados.pessoas) {
+      doc.addPage()
+      const { pessoa, funcao } = partesDoNome(p.funcao)
+      const colunasPessoa = ['Data', 'RDO', 'Projeto', 'Horário', 'Tipo', 'Normais', 'Extras', 'Noturnas', 'Total H/H', ...(temValor ? ['Valor'] : [])]
+      const n = colunasPessoa.length
+      const extrasPct = p.extras > 0 ? ` (${p.extrasPorPercentual.map((e) => `${e.percentual}%: ${fmt(e.horas)}`).join(' | ')})` : ''
+      const resumo = `${p.dias} dia${p.dias !== 1 ? 's' : ''}  ·  Normais ${fmt(p.normais)}  ·  Extras ${fmt(p.extras)}${extrasPct}  ·  Noturnas ${fmt(p.noturnas)}  ·  Total ${fmt(p.total)} H/H${p.valor != null ? `  ·  ${brl(p.valor)}` : ''}`
+      const corpoPessoa: Celula[][] = []
+      for (const { dia, grupos } of detalheDaPessoa(dados.dias, p.funcao)) {
+        const rotuloDia = ROTULO_DIA[dia.tipoDia] ? ` (${ROTULO_DIA[dia.tipoDia]})` : ''
+        for (const g of grupos) {
+          if (g.texto) {
+            corpoPessoa.push([{ content: `RDO #${numeroRdo(g.rdo)} · ${g.projeto} · Atividades executadas:\n${g.texto}`, colSpan: n, styles: { fillColor: FAIXA_RDO, textColor: COR.tp, fontSize: 6.8, halign: 'left', cellPadding: { top: 1.4, bottom: 1.8, left: 4, right: 4 } } }])
+          }
+          for (const l of g.linhas) {
+            const extra = l.tipoHora === 'EXTRA'
+            corpoPessoa.push([
+              { content: `${NOME_DIA_SEMANA[dia.diaSemana].slice(0, 3).toLowerCase()} ${fmtData(dia.data)}${rotuloDia}` },
+              { content: numeroRdo(g.rdo) },
+              { content: g.projeto },
+              { content: `${l.horaEntrada}-${l.horaSaida}` },
+              { content: extra ? `Extra ${l.percentualExtra ?? 50}%` : 'Normal' },
+              { content: extra ? '-' : fmt(l.horas), styles: alinhaDir },
+              { content: extra ? fmt(l.horas) : '-', styles: alinhaDir },
+              { content: num(l.noturnas), styles: alinhaDir },
+              { content: fmt(l.horas), styles: alinhaDir },
+              ...(temValor ? [{ content: l.valor != null ? brl(l.valor) : '-', styles: alinhaDir }] : []),
+            ])
+          }
+        }
+      }
+      autoTable(doc, {
+        startY: 12,
+        margin: { left: M, right: M, top: 12, bottom: 14 },
+        // nome e totais no cabeçalho da tabela: repetem se o relatório da pessoa passar de uma página
+        head: [
+          [{ content: funcao ? `${pessoa} - ${funcao}` : pessoa, colSpan: n, styles: { fontSize: 12, fillColor: COR.s2, textColor: COR.tp } }],
+          [{ content: resumo, colSpan: n, styles: { fontSize: 7.5, fontStyle: 'normal', fillColor: COR.s2, textColor: COR.ts } }],
+          colunasPessoa.map((h, i) => ({ content: h, styles: i >= 5 ? alinhaDir : {} })),
+        ],
+        body: corpoPessoa,
+        foot: [[
+          { content: `Total de ${pessoa}`, colSpan: 5 },
+          { content: fmt(p.normais), styles: alinhaDir },
+          { content: fmt(p.extras), styles: alinhaDir },
+          { content: fmt(p.noturnas), styles: alinhaDir },
+          { content: fmt(p.total), styles: alinhaDir },
+          ...(temValor ? [{ content: p.valor != null ? brl(p.valor) : '-', styles: alinhaDir }] : []),
+        ]],
+        showHead: 'everyPage',
+        showFoot: 'lastPage',
+        styles: { fontSize: 7, cellPadding: 1.2, lineColor: COR.brd, lineWidth: 0.15, textColor: COR.tp },
+        headStyles: { fillColor: COR.s1, textColor: COR.ta, fontStyle: 'bold' },
+        footStyles: { fillColor: COR.s1, textColor: COR.tp, fontStyle: 'bold' },
+        columnStyles: { 0: { cellWidth: 42 }, 1: { cellWidth: 14 }, 3: { cellWidth: 24 }, 4: { cellWidth: 22 }, 5: { cellWidth: 19 }, 6: { cellWidth: 19 }, 7: { cellWidth: 19 }, 8: { cellWidth: 20 }, ...(temValor ? { 9: { cellWidth: 28 } } : {}) },
+      })
+    }
   }
 
   // ── Rodapé em todas as páginas ──

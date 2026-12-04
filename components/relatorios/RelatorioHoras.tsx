@@ -12,7 +12,7 @@ import { useRelatorioHoras, type DiaHoras, type PessoaHoras } from '@/hooks/useE
 import { fmtData, numeroRdo } from '@/lib/format'
 import { NOME_DIA_SEMANA } from '@/lib/feriados'
 import { ADICIONAL_NOTURNO_PERCENTUAL } from '@/lib/homem-hora'
-import { agruparPorRdo, agruparPorSemana, atalhosDePeriodo, montarCsv, numeroCsv, type SemanaHoras } from '@/lib/horas-relatorio'
+import { agruparPorRdo, agruparPorSemana, atalhosDePeriodo, detalheDaPessoa, montarCsv, numeroCsv, textoCorrido, type SemanaHoras } from '@/lib/horas-relatorio'
 import type { Projeto } from '@/lib/types'
 
 const TIPO_DIA: Record<DiaHoras['tipoDia'], { rotulo: string; cor: string; fundo: string }> = {
@@ -63,7 +63,8 @@ function baixarCsv(dias: DiaHoras[]) {
   baixarArquivoCsv(montarCsv(linhas), 'horas-por-dia.csv')
 }
 
-function baixarCsvPessoas(pessoas: PessoaHoras[]) {
+// Planilha por pessoa: o resumo de todos e, abaixo, um bloco separado para cada pessoa (dias, horas e atividades)
+function baixarCsvPessoas(pessoas: PessoaHoras[], dias: DiaHoras[]) {
   const linhas: Array<Array<string | number | null>> = [['Nome', 'Função', 'Projetos', 'Dias', 'Horas normais', 'Horas extras', 'Extras por %', `Horas noturnas (adicional ${ADICIONAL_NOTURNO_PERCENTUAL}%)`, 'Total de horas', 'Valor (R$)']]
   let normais = 0, extras = 0, noturnas = 0, total = 0, valor: number | null = null
   for (const p of pessoas) {
@@ -73,6 +74,22 @@ function baixarCsvPessoas(pessoas: PessoaHoras[]) {
     if (p.valor != null) valor = (valor ?? 0) + p.valor
   }
   linhas.push(['TOTAL', '', '', '', numeroCsv(normais), numeroCsv(extras), '', numeroCsv(noturnas), numeroCsv(total), numeroCsv(valor)])
+
+  linhas.push([], ['DETALHE POR PESSOA'])
+  for (const p of pessoas) {
+    const { pessoa, funcao } = partesDoNome(p.funcao)
+    linhas.push([], ['Nome', 'Função', 'Data', 'Dia', 'Tipo do dia', 'Projeto', 'RDO', 'Entrada', 'Saída', 'Tipo da hora', '% extra', 'Horas', 'Horas noturnas', 'Valor (R$)'])
+    for (const { dia, grupos } of detalheDaPessoa(dias, p.funcao)) {
+      for (const g of grupos) {
+        const base = [pessoa, funcao, fmtData(dia.data), NOME_DIA_SEMANA[dia.diaSemana], TIPO_DIA[dia.tipoDia].rotulo, g.projeto, numeroRdo(g.rdo)]
+        if (g.texto) linhas.push([...base, `Atividades executadas: ${textoCorrido(g.texto)}`])
+        for (const l of g.linhas) {
+          linhas.push([...base, l.horaEntrada, l.horaSaida, l.tipoHora === 'EXTRA' ? 'Extra' : 'Normal', l.tipoHora === 'EXTRA' ? (l.percentualExtra ?? 50) : '', numeroCsv(l.horas), numeroCsv(l.noturnas), numeroCsv(l.valor)])
+        }
+      }
+    }
+    linhas.push([`TOTAL ${pessoa}`, funcao, '', '', '', '', '', '', '', '', '', numeroCsv(p.total), numeroCsv(p.noturnas), numeroCsv(p.valor)])
+  }
   baixarArquivoCsv(montarCsv(linhas), 'horas-por-pessoa.csv')
 }
 
@@ -99,6 +116,7 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
   const [status, setStatus] = useState<'APROVADO' | 'TODOS'>('APROVADO')
   const [abertos, setAbertos] = useState<Set<string>>(new Set())
   const [visao, setVisao] = useState<'dia' | 'pessoa'>('dia')
+  const [pessoasAbertas, setPessoasAbertas] = useState<Set<string>>(new Set())
   const [pdfLoading, setPdfLoading] = useState(false)
   const ehMobile = useEhMobile()
   const { session } = useAppAuth()
@@ -121,6 +139,9 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
   const t = data?.totais
   const todosAbertos = !!data && data.dias.length > 0 && data.dias.every(d => abertos.has(d.data))
   const alternarTodos = () => setAbertos(todosAbertos ? new Set() : new Set((data?.dias ?? []).map(d => d.data)))
+  const alternarPessoa = (p: string) => setPessoasAbertas(a => { const n = new Set(a); if (n.has(p)) n.delete(p); else n.add(p); return n })
+  const todasPessoasAbertas = !!data && data.pessoas.length > 0 && data.pessoas.every(p => pessoasAbertas.has(p.funcao))
+  const alternarTodasPessoas = () => setPessoasAbertas(todasPessoasAbertas ? new Set() : new Set((data?.pessoas ?? []).map(p => p.funcao)))
   const ultimoDiaDaSemana = new Map(semanas.map(sm => [sm.dias[sm.dias.length - 1].data, sm]))
   async function exportarPdf() {
     if (!data) return
@@ -164,7 +185,7 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
           <option value="APROVADO">Só RDOs aprovados (medição)</option>
           <option value="TODOS">Todos os RDOs (inclui pendentes e rascunhos)</option>
         </select>
-        <button className="btn btn-sm" disabled={!data || data.dias.length === 0} onClick={() => data && (visao === 'pessoa' ? baixarCsvPessoas(data.pessoas) : baixarCsv(data.dias))}>
+        <button className="btn btn-sm" disabled={!data || data.dias.length === 0} onClick={() => data && (visao === 'pessoa' ? baixarCsvPessoas(data.pessoas, data.dias) : baixarCsv(data.dias))}>
           <i className="ti ti-file-spreadsheet" /> Exportar planilha
         </button>
         <button className="btn btn-sm" data-testid="exportar-pdf-horas" disabled={!data || data.dias.length === 0 || pdfLoading} onClick={exportarPdf}>
@@ -225,6 +246,11 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
                 </button>
               ))}
             </div>
+            {visao === 'pessoa' && data.pessoas.length > 0 && (
+              <button className="btn btn-sm" data-testid="alternar-pessoas" onClick={alternarTodasPessoas}>
+                <i className={`ti ${todasPessoasAbertas ? 'ti-chevrons-up' : 'ti-chevrons-down'}`} /> {todasPessoasAbertas ? 'Recolher tudo' : 'Expandir tudo'}
+              </button>
+            )}
             {visao === 'dia' && data.dias.length > 0 && (
               <button className="btn btn-sm" data-testid="alternar-todos" onClick={alternarTodos}>
                 <i className={`ti ${todosAbertos ? 'ti-chevrons-up' : 'ti-chevrons-down'}`} /> {todosAbertos ? 'Recolher tudo' : 'Expandir tudo'}
@@ -233,7 +259,7 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
           </div>
 
           {visao === 'pessoa' ? (
-            <ResumoPorPessoa pessoas={data.pessoas} totais={t} temValor={temValor} projetos={projetos} projetoId={projetoId} status={status} mobile={ehMobile} />
+            <ResumoPorPessoa pessoas={data.pessoas} totais={t} temValor={temValor} projetos={projetos} projetoId={projetoId} status={status} mobile={ehMobile} dias={data.dias} abertas={pessoasAbertas} alternar={alternarPessoa} />
           ) : ehMobile ? (
             <CartoesDias semanas={semanas} totais={t} temValor={temValor} abertos={abertos} alternar={alternar} semDados={data.dias.length === 0} status={status} projetoMostra={projetos.length > 1 && !projetoId} />
           ) : (<>
@@ -484,7 +510,41 @@ function CartoesDias({ semanas, totais, temValor, abertos, alternar, semDados, s
 }
 
 // Resumo por pessoa no período: dias trabalhados, horas normais/extras (com o percentual), noturnas e custo
-function ResumoPorPessoa({ pessoas, totais, temValor, projetos, projetoId, status, mobile }: {
+// O que uma pessoa fez no período: cada dia, com as atividades executadas e as horas dela em cada RDO
+function DetalhePessoa({ dias, funcao, temValor }: { dias: DiaHoras[]; funcao: string; temValor: boolean }) {
+  return (
+    <div data-testid="detalhe-pessoa" style={{ display: 'flex', flexDirection: 'column', gap: 10, whiteSpace: 'normal' }}>
+      {detalheDaPessoa(dias, funcao).map(({ dia, grupos, horas }) => (
+        <div key={dia.data}>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', fontSize: 11.5, fontWeight: 600, borderBottom: '.5px solid var(--b)', paddingBottom: 3, marginBottom: 4 }}>
+            <span style={{ color: 'var(--tm)', fontWeight: 400 }}>{NOME_DIA_SEMANA[dia.diaSemana].slice(0, 3).toLowerCase()}</span>
+            <span>{fmtData(dia.data)}</span>
+            {dia.tipoDia !== 'UTIL' && <span style={{ fontSize: 10.5, color: TIPO_DIA[dia.tipoDia].cor }}>{TIPO_DIA[dia.tipoDia].rotulo}</span>}
+            <span style={{ marginLeft: 'auto' }}>{fmt(horas)} h</span>
+          </div>
+          {grupos.map(g => (
+            <Fragment key={g.rdoId}>
+              {g.texto && <FaixaRdo rdo={g.rdo} projeto={g.projeto} texto={g.texto} />}
+              {g.linhas.map((l, i) => (
+                <div key={i} style={{ display: 'flex', flexWrap: 'wrap', columnGap: 12, rowGap: 2, padding: '4px 10px', fontSize: 11, color: 'var(--ts)' }}>
+                  <span>RDO #{numeroRdo(g.rdo)}{g.texto ? '' : ` · ${g.projeto}`}</span>
+                  <span style={{ fontVariantNumeric: 'tabular-nums' }}>{l.horaEntrada}–{l.horaSaida}</span>
+                  <span style={l.tipoHora === 'EXTRA' ? { color: 'var(--tw)', fontWeight: 600 } : undefined}>{l.tipoHora === 'EXTRA' ? `Extra ${l.percentualExtra ?? 50}%` : 'Normal'}</span>
+                  {l.noturnas > 0 && <span style={{ color: 'var(--tpu)' }}><i className="ti ti-moon" /> {fmt(l.noturnas)} h</span>}
+                  <span style={{ marginLeft: 'auto', fontWeight: 600, color: 'var(--tp)' }}>{fmt(l.horas)} h</span>
+                  {temValor && <span style={{ minWidth: 80, textAlign: 'right' }}>{l.valor != null ? brl(l.valor) : '—'}</span>}
+                </div>
+              ))}
+            </Fragment>
+          ))}
+        </div>
+      ))}
+    </div>
+  )
+}
+
+function ResumoPorPessoa({ pessoas, totais, temValor, projetos, projetoId, status, mobile, dias, abertas, alternar }: {
+  dias: DiaHoras[]; abertas: Set<string>; alternar: (p: string) => void
   pessoas: PessoaHoras[]; totais: NonNullable<ReturnType<typeof useRelatorioHoras>['data']>['totais']; temValor: boolean
   projetos: Projeto[]; projetoId: string; status: 'APROVADO' | 'TODOS'; mobile: boolean
 }) {
@@ -503,9 +563,10 @@ function ResumoPorPessoa({ pessoas, totais, temValor, projetos, projetoId, statu
           const { pessoa, funcao } = partesDoNome(p.funcao)
           return (
             <div key={p.funcao} style={{ border: '.5px solid var(--b)', borderRadius: 'var(--r)', background: 'var(--s1)', padding: '10px 12px' }}>
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline' }}>
+              <div role="button" tabIndex={0} aria-expanded={abertas.has(p.funcao)} onClick={() => alternar(p.funcao)} onKeyDown={e => { if (e.key === 'Enter' || e.key === ' ') alternar(p.funcao) }}
+                style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'baseline', cursor: 'pointer' }}>
                 <div style={{ minWidth: 0 }}>
-                  <div style={{ fontWeight: 600, fontSize: 13 }}>{pessoa}</div>
+                  <div style={{ fontWeight: 600, fontSize: 13 }}><i className={`ti ${abertas.has(p.funcao) ? 'ti-chevron-down' : 'ti-chevron-right'}`} style={{ marginRight: 4, color: 'var(--tm)' }} />{pessoa}</div>
                   <div style={{ fontSize: 11, color: 'var(--tm)' }}>{funcao}{mostraProjeto ? `${funcao ? ' · ' : ''}${p.projetos.join(' / ')}` : ''}</div>
                 </div>
                 <div style={{ textAlign: 'right' }}>
@@ -519,6 +580,7 @@ function ResumoPorPessoa({ pessoas, totais, temValor, projetos, projetoId, statu
                 <Dado rotulo="Noturnas" valor={p.noturnas > 0 ? fmt(p.noturnas) : '—'} cor={p.noturnas > 0 ? 'var(--tpu)' : undefined} />
               </div>
               {temValor && <div style={{ marginTop: 6, fontSize: 12, textAlign: 'right', fontWeight: 600 }}>{p.valor != null ? brl(p.valor) : '—'}</div>}
+              {abertas.has(p.funcao) && <div style={{ borderTop: '.5px solid var(--b)', marginTop: 8, paddingTop: 8 }}><DetalhePessoa dias={dias} funcao={p.funcao} temValor={temValor} /></div>}
             </div>
           )
         })}
@@ -560,9 +622,12 @@ function ResumoPorPessoa({ pessoas, totais, temValor, projetos, projetoId, statu
             </td></tr>
           ) : pessoas.map(p => {
             const { pessoa, funcao } = partesDoNome(p.funcao)
+            const aberta = abertas.has(p.funcao)
             return (
-              <tr key={p.funcao}>
+              <Fragment key={p.funcao}>
+              <tr onClick={() => alternar(p.funcao)} aria-expanded={aberta} style={{ cursor: 'pointer' }}>
                 <td style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }} title={p.funcao}>
+                  <i className={`ti ${aberta ? 'ti-chevron-down' : 'ti-chevron-right'}`} style={{ marginRight: 4, color: 'var(--tm)' }} />
                   <span style={{ fontWeight: 600 }}>{pessoa}</span>
                 </td>
                 <td style={{ color: 'var(--ts)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{funcao || '—'}</td>
@@ -583,6 +648,10 @@ function ResumoPorPessoa({ pessoas, totais, temValor, projetos, projetoId, statu
                 <td style={{ ...direita, fontWeight: 700 }}>{fmt(p.total)}</td>
                 {temValor && <td style={direita}>{p.valor != null ? brl(p.valor) : '—'}</td>}
               </tr>
+              {aberta && (
+                <tr><td colSpan={7 + (temValor ? 1 : 0) + (mostraProjeto ? 1 : 0)} style={{ padding: '6px 14px 12px 30px' }}><DetalhePessoa dias={dias} funcao={p.funcao} temValor={temValor} /></td></tr>
+              )}
+              </Fragment>
             )
           })}
         </tbody>
