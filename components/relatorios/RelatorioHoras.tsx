@@ -38,25 +38,30 @@ function baixarArquivoCsv(csv: string, nome: string) {
 }
 
 function baixarCsv(dias: DiaHoras[]) {
-  const linhas: Array<Array<string | number | null>> = [['Data', 'Dia', 'Tipo do dia', 'Projeto', 'Nome', 'Função', 'Qtd.', 'Entrada', 'Saída', 'Tipo da hora', '% extra', 'Horas', `Horas noturnas (adicional ${ADICIONAL_NOTURNO_PERCENTUAL}%)`, 'Valor (R$)', 'Atividades executadas (observações)']]
+  const linhas: Array<Array<string | number | null>> = [['Data', 'Dia', 'Tipo do dia', 'Projeto', 'Nome', 'Função', 'Qtd.', 'Entrada', 'Saída', 'Tipo da hora', '% extra', 'Horas', `Horas noturnas (adicional ${ADICIONAL_NOTURNO_PERCENTUAL}%)`, 'Valor (R$)']]
   let horas = 0, noturnas = 0, valor: number | null = null
   for (const d of dias) {
-    // as atividades do RDO saem uma vez só, na primeira linha de cada projeto no dia
-    const pendentes = new Map(d.atividades.map(a => [a.projeto, a.texto]))
     for (const l of d.linhas) {
       const { pessoa, funcao } = partesDoNome(l.funcao)
-      const atividades = pendentes.get(l.projeto) ?? ''
-      pendentes.delete(l.projeto)
       linhas.push([
         fmtData(d.data), NOME_DIA_SEMANA[d.diaSemana], TIPO_DIA[d.tipoDia].rotulo,
         l.projeto, pessoa, funcao, l.quantidade, l.horaEntrada, l.horaSaida, l.tipoHora === 'EXTRA' ? 'Extra' : 'Normal',
-        l.tipoHora === 'EXTRA' ? (l.percentualExtra ?? 50) : '', numeroCsv(l.horas), numeroCsv(l.noturnas), numeroCsv(l.valor), atividades,
+        l.tipoHora === 'EXTRA' ? (l.percentualExtra ?? 50) : '', numeroCsv(l.horas), numeroCsv(l.noturnas), numeroCsv(l.valor),
       ])
       horas += l.horas; noturnas += l.noturnas
       if (l.valor != null) valor = (valor ?? 0) + l.valor
     }
+    // atividades executadas: uma linha própria dentro do dia (as células seguintes ficam vazias e o texto
+    // se estende pela linha no Excel); em texto corrido para a linha não ficar alta
+    for (const a of d.atividades) {
+      linhas.push([
+        fmtData(d.data), NOME_DIA_SEMANA[d.diaSemana], TIPO_DIA[d.tipoDia].rotulo, a.projeto,
+        `Atividades executadas: ${a.texto.split('\n').map(t => t.trim()).filter(Boolean).join(' / ')}`,
+        '', '', '', '', '', '', '', '', '',
+      ])
+    }
   }
-  linhas.push(['TOTAL', '', '', '', '', '', '', '', '', '', '', numeroCsv(horas), numeroCsv(noturnas), numeroCsv(valor), ''])
+  linhas.push(['TOTAL', '', '', '', '', '', '', '', '', '', '', numeroCsv(horas), numeroCsv(noturnas), numeroCsv(valor)])
   baixarArquivoCsv(montarCsv(linhas), 'horas-por-dia.csv')
 }
 

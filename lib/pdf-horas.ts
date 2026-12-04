@@ -120,8 +120,7 @@ export async function gerarPdfHoras(
       // atividades executadas (observações do RDO), uma faixa por projeto, na largura toda da tabela
       for (const a of d.atividades) {
         corpo.push([
-          { content: '', styles: { fillColor: BRANCO } },
-          { content: `Atividades executadas (${a.projeto}):\n${a.texto}`, colSpan: temValor ? 9 : 8, styles: { fillColor: BRANCO, textColor: COR.tp, fontSize: 6.8, halign: 'left', cellPadding: 1.6 } },
+          { content: `Atividades executadas (${a.projeto}):\n${a.texto}`, colSpan: temValor ? 10 : 9, styles: { fillColor: BRANCO, textColor: COR.tp, fontSize: 6.8, halign: 'left', cellPadding: { top: 1.4, bottom: 1.8, left: 4, right: 4 } } },
         ])
       }
     }

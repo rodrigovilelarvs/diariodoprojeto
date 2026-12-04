@@ -450,8 +450,10 @@ test('Relatórios: aba "Horas por dia" destaca domingo e feriado; painel e pasta
     expect(total[0]).toBe('TOTAL')
     expect(total[cab.indexOf('Horas')]).toBe('22')
     // as observações do RDO (atividades executadas) saem na planilha
-    expect(cab[cab.length - 1]).toBe('Atividades executadas (observações)')
-    expect(csv.join('\r\n')).toContain(' - Montagem da tubulacao\nSolda no galpao')
+    const atividade = csv.find(l => l.includes('Atividades executadas:'))!.split(';')
+    expect(atividade[0]).toBe('07/11/2027')
+    expect(atividade[cab.indexOf('Nome')]).toBe('Atividades executadas: - Montagem da tubulacao / Solda no galpao')
+    expect(atividade[cab.indexOf('Horas')]).toBe('')   // não soma no total
     await expect(page.getByTestId('resumo-horas')).toContainText('22')
     // visão por pessoa
     await page.getByTestId('visao-pessoa').click()
