@@ -27,7 +27,8 @@ const ROTULO_DIA: Record<string, string> = { SABADO: 'Sábado', DOMINGO: 'Doming
 export async function gerarPdfHoras(
   dados: RelatorioHoras,
   filtros: { empresaNome?: string; projetoNome?: string },
-  opcoes?: { retornarBlob?: boolean },
+  // somentePessoas: o relatório da aba "Por pessoa" (sem a tabela por dia)
+  opcoes?: { retornarBlob?: boolean; somentePessoas?: boolean },
 ): Promise<{ blob: Blob; nomeArq: string } | void> {
   const { default: jsPDF } = await import('jspdf')
   const { default: autoTable } = await import('jspdf-autotable')
@@ -35,6 +36,8 @@ export async function gerarPdfHoras(
   const W = 297, H = 210, M = 10, CW = W - M * 2, HEADER_H = 22
   const doc = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' })
   const t = dados.totais
+  const porPessoa = !!opcoes?.somentePessoas
+  const titulo = porPessoa ? 'Horas por pessoa (H/H)' : 'Horas por dia (H/H)'
   const temValor = t.valor != null
 
   function rect(x: number, y: number, w: number, h: number, fill: RGB, r = 0) {
@@ -54,7 +57,7 @@ export async function gerarPdfHoras(
   rect(0, 0, 3, HEADER_H, COR.ta)
   doc.setDrawColor(...COR.brd); doc.setLineWidth(0.3); doc.line(0, HEADER_H, W, HEADER_H)
   txt('DIÁRIO DO PROJETO', M + 2, 7, { size: 6.5, bold: true, cor: COR.ta })
-  txt('Horas por dia (H/H)', W / 2, 7, { size: 8.5, bold: true, cor: COR.ts, align: 'center' })
+  txt(titulo, W / 2, 7, { size: 8.5, bold: true, cor: COR.ts, align: 'center' })
   txt(filtros.empresaNome?.trim() || 'Relatório de horas', M + 2, 14.5, { size: 12, bold: true, cor: COR.tp })
   txt(`${fmtData(dados.periodo.dataInicio)} a ${fmtData(dados.periodo.dataFim)}`, W - M, 9.5, { size: 11, bold: true, cor: COR.ta, align: 'right' })
   const filtrosTexto = [
@@ -101,6 +104,7 @@ export async function gerarPdfHoras(
     }))
   const corDoDia: Record<string, RGB> = { SABADO: COR.tw, DOMINGO: COR.td, FERIADO: COR.tpu }
 
+  if (!porPessoa) {
   const corpo: Celula[][] = []
   for (const semana of agruparPorSemana(dados.dias)) {
     for (const d of semana.dias) {
@@ -137,7 +141,7 @@ export async function gerarPdfHoras(
     ], { fillColor: COR.s1, fontStyle: 'bold', textColor: COR.ta }))
   }
 
-  const cabecalhoDia = ['Data', 'Pessoa - função', 'Horário', 'Tipo', 'Pessoas', 'Normais', 'Extras', 'Noturnas', 'Total H/H', ...(temValor ? ['Valor'] : [])]
+  const cabecalhoDia = ['Data', 'Nome - função', 'Horário', 'Tipo', 'Pessoas', 'Normais', 'Extras', 'Noturnas', 'Total H/H', ...(temValor ? ['Valor'] : [])]
   const largurasDia: Record<number, { cellWidth: number }> = temValor
     ? { 0: { cellWidth: 38 }, 2: { cellWidth: 24 }, 3: { cellWidth: 24 }, 4: { cellWidth: 16 }, 5: { cellWidth: 19 }, 6: { cellWidth: 19 }, 7: { cellWidth: 19 }, 8: { cellWidth: 20 }, 9: { cellWidth: 28 } }
     : { 0: { cellWidth: 38 }, 2: { cellWidth: 24 }, 3: { cellWidth: 24 }, 4: { cellWidth: 16 }, 5: { cellWidth: 19 }, 6: { cellWidth: 19 }, 7: { cellWidth: 19 }, 8: { cellWidth: 20 } }
@@ -158,18 +162,26 @@ export async function gerarPdfHoras(
     columnStyles: largurasDia,
   })
 
-  // ── Resumo por pessoa ──
-  if (dados.pessoas.length > 0) {
-    doc.addPage()
-    let yy = 16
+  }
+
+  // ── Resumo por pessoa (mesmas colunas da aba "Por pessoa") ──
+  if (porPessoa || dados.pessoas.length > 0) {
+    if (!porPessoa) { doc.addPage(); y = 16 }
+    let yy = porPessoa ? y + 4 : y
     rect(M, yy - 5, CW, 7, COR.s1, 1.2)
     rect(M, yy - 5, 1.4, 7, COR.ta)
     txt('Resumo por pessoa no período', M + 3.5, yy, { size: 9, bold: true, cor: COR.tp })
     yy += 5
+    const mostraProjeto = !filtros.projetoNome && new Set(dados.pessoas.flatMap((p) => p.projetos)).size > 1
+    const textos = ['Nome', 'Função', ...(mostraProjeto ? ['Projeto'] : [])]
+    const numeros = ['Dias', 'Normais', 'Extras (por percentual)', 'Noturnas', 'Total H/H', ...(temValor ? ['Valor'] : [])]
+    const larguras = [14, 20, 54, 20, 22, ...(temValor ? [30] : [])]
     const corpoPessoas: Celula[][] = dados.pessoas.map((p) => {
       const { pessoa, funcao } = partesDoNome(p.funcao)
       return [
-        { content: funcao ? `${pessoa} - ${funcao}` : pessoa },
+        { content: pessoa, styles: { fontStyle: 'bold' } },
+        { content: funcao || '-' },
+        ...(mostraProjeto ? [{ content: p.projetos.join(' / ') }] : []),
         { content: String(p.dias), styles: alinhaDir },
         { content: num(p.normais), styles: alinhaDir },
         { content: p.extras > 0 ? `${fmt(p.extras)}  (${p.extrasPorPercentual.map((e) => `${e.percentual}%: ${fmt(e.horas)}`).join(' | ')})` : '-', styles: alinhaDir },
@@ -178,13 +190,14 @@ export async function gerarPdfHoras(
         ...(temValor ? [{ content: p.valor != null ? brl(p.valor) : '-', styles: alinhaDir }] : []),
       ]
     })
+    if (corpoPessoas.length === 0) corpoPessoas.push([{ content: 'Nenhuma hora registrada no período.', colSpan: textos.length + numeros.length }])
     autoTable(doc, {
       startY: yy,
       margin: { left: M, right: M, top: 12, bottom: 14 },
-      head: [['Pessoa - função', 'Dias', 'Normais', 'Extras (por percentual)', 'Noturnas', 'Total H/H', ...(temValor ? ['Valor'] : [])].map((h, i) => ({ content: h, styles: i >= 1 ? alinhaDir : {} }))],
+      head: [[...textos.map((h) => ({ content: h })), ...numeros.map((h) => ({ content: h, styles: alinhaDir }))]],
       body: corpoPessoas,
       foot: [[
-        { content: `Total · ${dados.pessoas.length} pessoa${dados.pessoas.length !== 1 ? 's' : ''}` },
+        { content: `Total · ${dados.pessoas.length} pessoa${dados.pessoas.length !== 1 ? 's' : ''}`, colSpan: textos.length },
         { content: '' },
         { content: fmt(t.normais), styles: alinhaDir },
         { content: fmt(t.extras), styles: alinhaDir },
@@ -197,9 +210,7 @@ export async function gerarPdfHoras(
       headStyles: { fillColor: COR.s1, textColor: COR.ta, fontStyle: 'bold' },
       alternateRowStyles: { fillColor: COR.s1 },
       footStyles: { fillColor: COR.s2, textColor: COR.tp, fontStyle: 'bold' },
-      columnStyles: temValor
-        ? { 1: { cellWidth: 16 }, 2: { cellWidth: 22 }, 3: { cellWidth: 70 }, 4: { cellWidth: 22 }, 5: { cellWidth: 24 }, 6: { cellWidth: 32 } }
-        : { 1: { cellWidth: 16 }, 2: { cellWidth: 22 }, 3: { cellWidth: 70 }, 4: { cellWidth: 22 }, 5: { cellWidth: 24 } },
+      columnStyles: Object.fromEntries(larguras.map((cellWidth, i) => [textos.length + i, { cellWidth }])),
     })
   }
 
@@ -210,12 +221,12 @@ export async function gerarPdfHoras(
     doc.setPage(p)
     rect(0, H - 9, W, 9, COR.s0)
     doc.setDrawColor(...COR.brd); doc.setLineWidth(0.3); doc.line(0, H - 9, W, H - 9)
-    txt('Diário do Projeto · Horas por dia (H/H)', M, H - 3.5, { size: 6, cor: COR.ts })
+    txt(`Diário do Projeto · ${titulo}`, M, H - 3.5, { size: 6, cor: COR.ts })
     txt(geradoTexto, W / 2, H - 3.5, { size: 6, cor: COR.ts, align: 'center' })
     txt(`Página ${p} / ${totalPag}`, W - M, H - 3.5, { size: 6, cor: COR.ts, align: 'right' })
   }
 
-  const nomeArq = `Horas-por-dia_${dados.periodo.dataInicio}_${dados.periodo.dataFim}.pdf`
+  const nomeArq = `${porPessoa ? 'Horas-por-pessoa' : 'Horas-por-dia'}_${dados.periodo.dataInicio}_${dados.periodo.dataFim}.pdf`
   if (opcoes?.retornarBlob) return { blob: doc.output('blob'), nomeArq }
   doc.save(nomeArq)
 }

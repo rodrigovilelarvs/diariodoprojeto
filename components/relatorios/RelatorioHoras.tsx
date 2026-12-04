@@ -127,7 +127,8 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
     setPdfLoading(true)
     try {
       const { gerarPdfHoras } = await import('@/lib/pdf-horas')
-      await gerarPdfHoras(data, { empresaNome: session?.tenantNome, projetoNome: projetosHH.find(p => p.id === projetoId)?.nome })
+      // o PDF segue a aba aberta: "Por pessoa" gera só o relatório por pessoa (a planilha também)
+      await gerarPdfHoras(data, { empresaNome: session?.tenantNome, projetoNome: projetosHH.find(p => p.id === projetoId)?.nome }, { somentePessoas: visao === 'pessoa' })
     } catch {
       toast.error('Erro ao gerar PDF.')
     } finally {

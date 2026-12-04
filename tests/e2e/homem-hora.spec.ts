@@ -415,6 +415,15 @@ test('exportação com vários RDOs no dia: cada descrição vem em cima da mão
     const [pdfBaixado] = await Promise.all([page.waitForEvent('download'), page.getByTestId('exportar-pdf-horas').click()])
     const pdf = readFileSync(await pdfBaixado.path(), 'latin1')
     // (os nomes também aparecem no aviso de funções sem valor, antes da tabela: olha o trecho entre as descrições)
+    // com a aba "Por pessoa" aberta, o PDF é o relatório por pessoa
+    await page.getByTestId('visao-pessoa').click()
+    const [porPessoa] = await Promise.all([page.waitForEvent('download'), page.getByTestId('exportar-pdf-horas').click()])
+    expect(porPessoa.suggestedFilename()).toBe('Horas-por-pessoa_2028-03-07_2028-03-07.pdf')
+    const pdfPessoas = readFileSync(await porPessoa.path(), 'latin1')
+    expect(pdfPessoas).toContain('Resumo por pessoa')
+    expect(pdfPessoas).toContain('Caldeireiro')
+    expect(pdfPessoas).not.toContain('Servico do patamar')
+
     const primeiro = pdf.indexOf('Servico do patamar'), segundo = pdf.indexOf('Servico dos guarda corpos')
     expect(primeiro).toBeGreaterThan(0)
     expect(segundo).toBeGreaterThan(primeiro)
