@@ -6,6 +6,7 @@ import {
   UseQueryOptions,
 } from '@tanstack/react-query'
 import { api } from '@/lib/api'
+import { gravarProjetos } from '@/lib/filtro-projetos'
 import type {
   Projeto, RdosResponse, Rdo, EapResponse,
   UsuariosResponse, RelatorioResponse, ResumoProjeto,
@@ -197,11 +198,12 @@ export function useAtualizarAssinaturasProjeto() {
 // ════════════════════════════════════════
 
 export function useRdos(
-  filtros?: { projetoId?: string; grupo?: string; status?: string; pagina?: number; por?: number; sortBy?: string; sortDir?: string; data?: string; dataInicio?: string; dataFim?: string; busca?: string; contagens?: boolean },
+  filtros?: { projetoId?: string; projetoIds?: string[]; grupo?: string; status?: string; pagina?: number; por?: number; sortBy?: string; sortDir?: string; data?: string; dataInicio?: string; dataFim?: string; busca?: string; contagens?: boolean },
   opcoes?: { enabled?: boolean },
 ) {
   const params = new URLSearchParams()
   if (filtros?.projetoId) params.set('projetoId', filtros.projetoId)
+  if (filtros?.projetoIds) gravarProjetos(params, filtros.projetoIds)
   if (filtros?.grupo)     params.set('grupo',     filtros.grupo)
   if (filtros?.status)    params.set('status',    filtros.status)
   if (filtros?.pagina)    params.set('pagina',    String(filtros.pagina))

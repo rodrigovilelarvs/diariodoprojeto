@@ -11,3 +11,9 @@ export function filtroIdDeProjetos(pedidos: string[], ocultos: string[]): { id?:
   const visiveis = pedidos.filter(id => !ocultos.includes(id))
   return { id: visiveis.length === 1 ? visiveis[0] : { in: visiveis } }
 }
+
+// Grava a seleção numa URL: um projeto vai como `projetoId` (links antigos seguem iguais); vários, como `projetoIds`
+export function gravarProjetos(params: URLSearchParams, ids: string[]) {
+  if (ids.length === 1) params.set('projetoId', ids[0])
+  else if (ids.length > 1) params.set('projetoIds', [...ids].sort().join(','))
+}

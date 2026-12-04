@@ -602,11 +602,7 @@ const fakeDbBase = {
     findMany: async ({ where, take }: any) => {
       const projetoId = where?.projetoId ?? where?.projeto?.id
       if (projetoId in PROJETOS_CONCLUIDOS) return rdosConcluidoFiltrados(projetoId, where)
-      let lista = [...rdosCriados.values()]
-      if (typeof projetoId === 'string') lista = lista.filter(r => r.projetoId === projetoId)
-      // vários projetos (filtro dos relatórios) ou todos menos os de acesso restrito
-      else if (projetoId?.in) lista = [...lista, ...rdosConcluido.values()].filter(r => projetoId.in.includes(r.projetoId))
-      else if (projetoId?.notIn) lista = lista.filter(r => !projetoId.notIn.includes(r.projetoId))
+      let lista = rdosDosProjetos(projetoId)
       // Filtros usados pela tela de relatórios — sem isso, um RDO criado
       // por outro teste (ex.: em rascunho) vaza pras métricas que exigem
       // status/enviadoEm específicos e quebra a rota com dado inconsistente.
@@ -619,12 +615,16 @@ const fakeDbBase = {
       }
       return take ? lista.slice(0, take) : lista
     },
-    count: async ({ where }: any = {}) => (where?.projetoId in PROJETOS_CONCLUIDOS ? rdosConcluidoFiltrados(where.projetoId, where).length : rdosCriados.size),
+    count: async ({ where }: any = {}) => (
+      where?.projetoId in PROJETOS_CONCLUIDOS ? rdosConcluidoFiltrados(where.projetoId, where).length
+        : where?.projetoId?.in ? rdosDosProjetos(where.projetoId).filter(r => (typeof where.status !== 'string' || r.status === where.status) && (!where.data?.gte || r.data >= where.data.gte) && (!where.data?.lte || r.data <= where.data.lte)).length
+          : rdosCriados.size),
     // contagem por status (cartões da lista de RDOs)
     groupBy: async ({ where }: any) => {
       const projetoId = typeof where?.projetoId === 'string' ? where.projetoId : undefined
       const lista = [...rdosCriados.values(), ...rdosConcluido.values()]
         .filter(r => !projetoId || r.projetoId === projetoId)
+        .filter(r => !where?.projetoId?.in || where.projetoId.in.includes(r.projetoId))
         .filter(r => !where?.status?.in || where.status.in.includes(r.status))
       const por: Record<string, number> = {}
       for (const r of lista) por[r.status] = (por[r.status] ?? 0) + 1
@@ -636,6 +636,14 @@ const fakeDbBase = {
   // A criação de RDO roda dentro de $transaction — implementado fora do
   // `modelo()` acima porque precisa persistir estado entre a chamada de
   // criação e o findUnique/findFirst subsequentes na mesma request.
+}
+
+// RDOs de um projeto, de vários (filtro com vários marcados) ou todos menos os de acesso restrito
+function rdosDosProjetos(filtro: any) {
+  if (filtro?.in) return [...rdosCriados.values(), ...rdosConcluido.values()].filter(r => filtro.in.includes(r.projetoId))
+  const criados = [...rdosCriados.values()]
+  if (typeof filtro === 'string') return criados.filter(r => r.projetoId === filtro)
+  return filtro?.notIn ? criados.filter(r => !filtro.notIn.includes(r.projetoId)) : criados
 }
 
 // RDOs dos projetos concluídos com os filtros da lista (status e período), como o banco faria

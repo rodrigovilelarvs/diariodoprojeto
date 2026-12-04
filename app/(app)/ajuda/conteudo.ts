@@ -395,7 +395,7 @@ export const SECOES: Secao[] = [
     titulo: 'Aprovação e assinatura',
     resumo: 'Como revisar, assinar ou devolver um RDO para correção.',
     blocos: [
-      { t: 'p', x: 'Depois que o RDO é enviado, quem deve assinar recebe um aviso por e-mail. No menu, o item **Aprovação** mostra um número vermelho com a quantidade de RDOs aguardando. Ele abre uma **tela só de aprovação**: lista apenas os RDOs pendentes, por isso **não tem o filtro de status** nem o botão de novo RDO. Os filtros de **projeto**, **grupo** e a **busca** (por projeto, número, data ou gestor) continuam disponíveis.' },
+      { t: 'p', x: 'Depois que o RDO é enviado, quem deve assinar recebe um aviso por e-mail. No menu, o item **Aprovação** mostra um número vermelho com a quantidade de RDOs aguardando. Ele abre uma **tela só de aprovação**: lista apenas os RDOs pendentes, por isso **não tem o filtro de status** nem o botão de novo RDO. Os filtros de **projetos** (um ou vários), **grupo** e a **busca** (por projeto, número, data ou gestor) continuam disponíveis.' },
       { t: 'img', src: '/ajuda/aprovacao-lista.webp', alt: 'Fila de RDOs pendentes de aprovação', legenda: 'Fila de RDOs pendentes de aprovação.' },
       { t: 'h', x: 'Estados de um RDO' },
       {
@@ -445,12 +445,12 @@ export const SECOES: Secao[] = [
         t: 'lista',
         x: [
           '**Buscar**: a busca olha **todos** os RDOs, não só os que estão na tela. Digite parte do **nome do projeto**, o **número** do RDO (como 3 ou #0003), a **data** (21/09/2026, 21/09, 09/2026 ou só o ano 2026) ou o **gestor do projeto**. O resultado aparece quando você para de digitar.',
-          '**Filtros**: escolha um **projeto**, um **grupo** de projetos e/ou um **status**.',
+          '**Filtros**: escolha os **projetos**, um **grupo** de projetos e/ou um **status**. No campo de projetos dá para marcar **um, vários ou todos**: clique no campo, **digite** parte do nome para achar (se quiser) e clique para marcar ou desmarcar; apagar a busca **não desmarca** os já escolhidos. O **×** do campo, ou **Limpar filtro de projeto**, volta para todos.',
           '**Ordenar**: clique no título de uma coluna (#, Projeto, Grupo, Data, Gestor do Projeto, Status). Clique de novo para inverter.',
           '**Abrir** (ou clicar na linha): rascunhos abrem no formulário, para edição; os já enviados abrem bloqueados (pendentes e aprovados na tela de Aprovação, a revisar no formulário), com o botão **Voltar para rascunho**.',
           '**PDF**: gera o PDF do RDO direto da lista (download individual).',
           '**Período**: informe as datas **de** e **até** (pela data do RDO) ou use os atalhos **Este mês**, **Mês passado**, **Últimos 7 dias** e **Últimos 30 dias**. **Limpar período** volta a mostrar tudo.',
-          '**Baixar RDOs (ZIP)**: com um **projeto** escolhido, baixa de uma vez **todos os RDOs que o filtro mostra** (de todas as páginas), respeitando período, status, grupo e busca: um **PDF por RDO** dentro de um arquivo .zip. O sistema mostra quantos serão baixados, pede confirmação e acompanha o andamento. RDOs que não estão aprovados vão com o status no nome do arquivo. Para enviar ao cliente só os aprovados, filtre por **Aprovado** antes de baixar. O mesmo botão aparece na janela de RDOs dentro da pasta do projeto.',
+          '**Baixar RDOs (ZIP)**: com **um ou mais projetos** marcados, baixa de uma vez **todos os RDOs que o filtro mostra** (de todas as páginas), respeitando período, status, grupo e busca: um **PDF por RDO** dentro de um arquivo .zip (com mais de um projeto, **uma pasta por projeto**). O sistema mostra quantos serão baixados, pede confirmação e acompanha o andamento. RDOs que não estão aprovados vão com o status no nome do arquivo. Para enviar ao cliente só os aprovados, filtre por **Aprovado** antes de baixar. O mesmo botão aparece na janela de RDOs dentro da pasta do projeto.',
         ],
       },
       { t: 'dica', x: 'A coluna **Gestor do Projeto** mostra o gestor definido no cadastro do projeto, e não quem preencheu o RDO.' },
@@ -608,7 +608,7 @@ export const SECOES: Secao[] = [
           { q: 'Aparece "O plano da sua empresa venceu" e não consigo entrar.', a: 'O vencimento do plano passou e os 7 dias de tolerância terminaram. Fale com o suporte para renovar: assim que a data for atualizada, todos da empresa voltam a entrar normalmente. Seus RDOs e demais dados continuam guardados.' },
           { q: 'A mensagem diz que atingi o limite do plano.', a: 'Cada plano tem limites de usuários, projetos e RDOs por mês. Veja o uso em **Dados da empresa** e fale com o suporte para ampliar o plano.' },
           { q: 'As assinaturas têm validade jurídica?', a: 'Sim. O sistema usa assinatura eletrônica conforme a **Lei nº 14.063/2020**, com registro de quem assinou, quando e quais alterações foram feitas.' },
-          { q: 'Como baixo tudo de um projeto encerrado?', a: 'Para os RDOs, em qualquer projeto: na **Lista de RDOs**, escolha o projeto (e o período, se quiser) e clique em **Baixar RDOs (ZIP)**. Com o projeto marcado como **Concluído**, na pasta dele aparecem também os botões **Baixar RDOs (PDF)** e **Baixar fotos, vídeos e arquivos**. Para baixar só parte das fotos e vídeos (em qualquer projeto), abra o indicador **Fotos** ou **Vídeos**, marque o que quiser e clique em **Baixar selecionados**.' },
+          { q: 'Como baixo tudo de um projeto encerrado?', a: 'Para os RDOs, em qualquer projeto: na **Lista de RDOs**, marque um ou mais projetos (e o período, se quiser) e clique em **Baixar RDOs (ZIP)**. Com o projeto marcado como **Concluído**, na pasta dele aparecem também os botões **Baixar RDOs (PDF)** e **Baixar fotos, vídeos e arquivos**. Para baixar só parte das fotos e vídeos (em qualquer projeto), abra o indicador **Fotos** ou **Vídeos**, marque o que quiser e clique em **Baixar selecionados**.' },
           { q: 'Com quem falo se precisar de ajuda?', a: 'Escreva para **suportediariodoprojeto@gmail.com**. Se puder, mande um print da tela e o horário em que o problema aconteceu.' },
         ],
       },

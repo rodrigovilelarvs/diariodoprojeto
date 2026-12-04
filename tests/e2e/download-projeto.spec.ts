@@ -88,6 +88,39 @@ test('lista de RDOs: baixa em .zip os RDOs do projeto no período escolhido; sem
   await expect(page.getByRole('button', { name: /PDF/ }).first()).toBeVisible()
 })
 
+test('lista de RDOs com vários projetos marcados: soma os RDOs e baixa um .zip com uma pasta por projeto', async ({ page }) => {
+  await login(page)
+  await simularStorage(page)
+  await page.goto(`/rdos?projetoIds=${PROJETO_CONCLUIDO_ID},${PROJETO_GRANDE_ID}`)
+  const botao = page.getByTestId('baixar-lote')
+  await expect(botao).toContainText('· 4')   // 3 de um projeto + 1 do outro
+  const campo = page.getByTestId('seletor-projetos')
+  await expect(campo).toHaveValue('2 projetos selecionados')
+  await expect(page.getByText('Filtrado por: 2 projetos')).toBeVisible()
+
+  let pergunta = ''
+  page.once('dialog', d => { pergunta = d.message(); return d.accept() })
+  const { nomeArq, entradas } = await baixarZip(page, /Baixar RDOs \(ZIP\)/)
+  expect(pergunta).toContain('4 RDO(s) de 2 projetos')
+  expect(nomeArq).toBe('RDOs_2-projetos.zip')
+  expect(entradas).toEqual([
+    'Obra-Concluida-E2E/RDO_0001_Obra-Concluida-E2E.pdf',
+    'Obra-Concluida-E2E/RDO_0002_Obra-Concluida-E2E.pdf',
+    'Obra-Concluida-E2E/RDO_0003_Obra-Concluida-E2E_RASCUNHO.pdf',
+    'Obra-Grande-E2E/RDO_0001_Obra-Grande-E2E.pdf',
+  ])
+
+  // desmarcar um deixa só o outro
+  await campo.click()
+  await page.getByRole('option', { name: 'Obra Grande E2E' }).click()
+  await campo.press('Escape')
+  await expect(botao).toContainText('· 3')
+  // limpar o filtro volta para todos os projetos (e o lote fica desligado)
+  await page.getByRole('button', { name: 'Limpar filtro de projeto' }).click()
+  await expect(campo).toHaveValue('Todos os projetos')
+  await expect(botao).toBeDisabled()
+})
+
 test('projeto concluído baixa fotos, vídeos e arquivos em pastas por dia, avisando o que falhou', async ({ page }) => {
   await login(page)
   await simularStorage(page)

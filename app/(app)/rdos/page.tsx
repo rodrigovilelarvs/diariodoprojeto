@@ -16,6 +16,8 @@ import { baixarTodosRdosPdf } from '@/lib/download-projeto'
 import { atalhosDePeriodo } from '@/lib/horas-relatorio'
 import { numeroRdo, fmtData } from '@/lib/format'
 import { urlDoRdo } from '@/lib/rdo-display'
+import { gravarProjetos, projetosDaConsulta } from '@/lib/filtro-projetos'
+import { SeletorProjetos } from '@/components/relatorios/SeletorProjetos'
 import type { Rdo } from '@/lib/types'
 
 export default function RdosPage() {
@@ -42,7 +44,8 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
   // Na tela de Aprovação o status é sempre "pendente de aprovação" (só o que está liberado para aprovar)
   const status = modoAprovacao ? 'PENDENTE_APROVACAO' : statusLista
   const [grupo, setGrupo] = useState(() => searchParams.get('grupo') ?? '')
-  const [projetoId, setProjetoId] = useState(() => projetoIdFixo ?? searchParams.get('projetoId') ?? '')
+  // Um, vários ou nenhum (= todos) projeto marcado
+  const [projetoIds, setProjetoIds] = useState<string[]>(() => projetoIdFixo ? [projetoIdFixo] : projetosDaConsulta(new URLSearchParams(searchParams.toString())))
   const [pagina, setPagina] = useState(1)
   // Período (data do RDO): filtra a lista e o download em lote
   const [dataInicio, setDataInicio] = useState(() => searchParams.get('dataInicio') ?? '')
@@ -82,8 +85,14 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
   const { data: projetos } = useProjetos()
   const grupos = Array.from(new Set((projetos ?? []).map(p => p.grupo).filter(Boolean) as string[])).sort()
 
-  const { data, isLoading } = useRdos({ status: status || undefined, projetoId: projetoId || undefined, grupo: grupo || undefined, busca: buscaAplicada || undefined, dataInicio: dataInicio || undefined, dataFim: dataFim || undefined, pagina, sortBy, sortDir, contagens: true })
-  const nomeProjetoFiltrado = data?.rdos.find(r => r.projeto.id === projetoId)?.projeto.nome
+  const { data, isLoading } = useRdos({ status: status || undefined, projetoIds, grupo: grupo || undefined, busca: buscaAplicada || undefined, dataInicio: dataInicio || undefined, dataFim: dataFim || undefined, pagina, sortBy, sortDir, contagens: true })
+  // nome de cada projeto marcado (um que não venha no cadastro ainda aparece pelo nome que está nos RDOs)
+  const nomeDoProjeto = (id: string) => (projetos ?? []).find(p => p.id === id)?.nome ?? data?.rdos.find(r => r.projeto.id === id)?.projeto.nome
+  const opcoesProjetos = [
+    ...(projetos ?? []).map(p => ({ id: p.id, nome: p.nome })),
+    ...projetoIds.filter(id => !(projetos ?? []).some(p => p.id === id)).map(id => ({ id, nome: nomeDoProjeto(id) ?? 'Projeto selecionado' })),
+  ]
+  const umProjeto = projetoIds.length === 1 ? projetoIds[0] : undefined
 
   const rdos    = data?.rdos ?? []
   // Cartões: somam os RDOs de todas as páginas (e ignoram o filtro de status, para continuarem
@@ -104,25 +113,28 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
   const abrirRdo = (r: { id: string; status: string }) => {
     if (status !== 'PENDENTE_APROVACAO') return urlDoRdo(r)
     const q = new URLSearchParams({ fila: 'pendentes' })
-    if (projetoId) q.set('projetoId', projetoId)
+    gravarProjetos(q, projetoIds)
     if (grupo) q.set('grupo', grupo)
     if (buscaAplicada) q.set('busca', buscaAplicada)
     return `${urlDoRdo(r)}?${q.toString()}`
   }
 
   async function handleNovoRdo() {
-    // Abre a janela de Novo RDO (com o projeto do filtro, se houver)
-    abrirNovoRdo({ projetoId: projetoId || undefined })
+    // Abre a janela de Novo RDO (já com o projeto do filtro, quando há um só marcado)
+    abrirNovoRdo({ projetoId: umProjeto })
   }
 
-  // Download em lote: os RDOs do projeto que o filtro mostra (todas as páginas), um PDF por RDO em um .zip
-  const nomeProjeto = (projetos ?? []).find(p => p.id === projetoId)?.nome ?? nomeProjetoFiltrado ?? 'projeto'
+  // Download em lote: os RDOs dos projetos marcados que o filtro mostra (todas as páginas), um PDF por RDO em um .zip
+  const nomeProjeto = (umProjeto && nomeDoProjeto(umProjeto)) || 'projeto'
   async function handleBaixarLote() {
-    if (!projetoId || totalLista === 0) return
-    if (!window.confirm(`Baixar ${totalLista} RDO(s) de "${nomeProjeto}" em um arquivo .zip (um PDF por RDO)?`)) return
+    if (projetoIds.length === 0 || totalLista === 0) return
+    const pergunta = umProjeto
+      ? `Baixar ${totalLista} RDO(s) de "${nomeProjeto}" em um arquivo .zip (um PDF por RDO)?`
+      : `Baixar ${totalLista} RDO(s) de ${projetoIds.length} projetos em um arquivo .zip (um PDF por RDO, com uma pasta por projeto)?`
+    if (!window.confirm(pergunta)) return
     setBaixando({ feito: 0, total: totalLista })
     try {
-      const r = await baixarTodosRdosPdf(projetoId, nomeProjeto, session?.tenantNome, (feito, total) => setBaixando({ feito, total }), {
+      const r = await baixarTodosRdosPdf(projetoIds, nomeProjeto, session?.tenantNome, (feito, total) => setBaixando({ feito, total }), {
         status: status || undefined, grupo: grupo || undefined, busca: buscaAplicada || undefined, dataInicio: dataInicio || undefined, dataFim: dataFim || undefined,
       })
       if (r.falhas.length > 0) toast.warning(`${r.baixados} RDO(s) baixados; ${r.falhas.length} não puderam ser gerados (veja a lista dentro do .zip).`)
@@ -168,10 +180,7 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
           <AutocompleteSearchInput placeholder="Buscar por projeto, número, data ou gestor..." value={busca} onChange={setBusca}
             opcoes={Array.from(new Map(rdos.map(r => [r.projeto.id, r.projeto.nome])).entries()).map(([id, nome]) => ({ id, label: nome }))} />
           {!projetoIdFixo && (
-            <select className="fsel" value={projetoId} onChange={e => { setProjetoId(e.target.value); setPagina(1) }}>
-              <option value="">Todos os projetos</option>
-              {[...(projetos ?? [])].sort((a, b) => a.nome.localeCompare(b.nome)).map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
-            </select>
+            <SeletorProjetos projetos={opcoesProjetos} selecionados={projetoIds} onChange={ids => { setProjetoIds(ids); setPagina(1) }} />
           )}
           {!projetoIdFixo && (
             <select className="fsel" value={grupo} onChange={e => { setGrupo(e.target.value); setPagina(1) }}>
@@ -218,9 +227,9 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
               <button type="button" className="btn btn-sm" onClick={() => mudarPeriodo('', '')}><i className="ti ti-x" /> Limpar período</button>
             )}
             <span style={{ marginLeft: 'auto', display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-              {!projetoId && <span style={{ fontSize: 11, color: 'var(--tm)' }}>Escolha um projeto para baixar em lote</span>}
-              <button type="button" className="btn btn-sm" data-testid="baixar-lote" onClick={handleBaixarLote} disabled={!projetoId || isLoading || totalLista === 0 || !!baixando}>
-                <i className="ti ti-file-download" /> {baixando ? `Gerando RDOs... ${baixando.feito}/${baixando.total}` : `Baixar RDOs (ZIP)${projetoId && totalLista > 0 ? ` · ${totalLista}` : ''}`}
+              {projetoIds.length === 0 && <span style={{ fontSize: 11, color: 'var(--tm)' }}>Escolha um ou mais projetos para baixar em lote</span>}
+              <button type="button" className="btn btn-sm" data-testid="baixar-lote" onClick={handleBaixarLote} disabled={projetoIds.length === 0 || isLoading || totalLista === 0 || !!baixando}>
+                <i className="ti ti-file-download" /> {baixando ? `Gerando RDOs... ${baixando.feito}/${baixando.total}` : `Baixar RDOs (ZIP)${projetoIds.length > 0 && totalLista > 0 ? ` · ${totalLista}` : ''}`}
               </button>
             </span>
           </div>
@@ -296,13 +305,13 @@ export function RdosContent({ projetoIdFixo, modoAprovacao }: { projetoIdFixo?: 
     <div className="main">
       <Topbar
         titulo={modoAprovacao ? 'Aprovação' : 'Lista de RDOs'}
-        subtitulo={projetoId
-          ? `Filtrado por: ${nomeProjetoFiltrado ?? 'projeto selecionado'}`
+        subtitulo={projetoIds.length > 0
+          ? `Filtrado por: ${umProjeto ? nomeDoProjeto(umProjeto) ?? 'projeto selecionado' : `${projetoIds.length} projetos`}`
           : modoAprovacao ? 'RDOs enviados que aguardam aprovação' : 'Todos os registros diários de obra'}
         acoes={
           <>
-            {projetoId && (
-              <button className="btn btn-sm" onClick={() => router.push(modoAprovacao ? '/aprovacao' : '/rdos')}>
+            {projetoIds.length > 0 && (
+              <button className="btn btn-sm" onClick={() => { setProjetoIds([]); setPagina(1); router.push(modoAprovacao ? '/aprovacao' : '/rdos') }}>
                 <i className="ti ti-x" /> Limpar filtro de projeto
               </button>
             )}

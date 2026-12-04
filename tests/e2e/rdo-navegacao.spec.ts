@@ -121,8 +121,12 @@ test('na fila de aprovação filtrada por projeto, as setas só consideram os pe
   await login(page)
   await page.goto('/aprovacao')
   // filtra por projeto na lista
-  const selecao = page.locator('select.fsel').filter({ has: page.locator('option', { hasText: 'Todos os projetos' }) })
-  await selecao.selectOption(PROJETO_ID)
+  const selecao = page.getByTestId('seletor-projetos')
+  await expect(async () => {
+    await selecao.click()
+    await page.getByRole('option', { name: 'Obra Teste E2E' }).click({ timeout: 1500 })
+  }).toPass({ timeout: 20_000 })
+  await selecao.press('Escape')
   await expect(page.locator('tbody tr').first()).toBeVisible()
 
   // ao abrir um RDO, o filtro vai junto para a fila e para as consultas das setas
@@ -143,5 +147,5 @@ test('na fila de aprovação filtrada por projeto, as setas só consideram os pe
   await page.getByRole('button', { name: 'Voltar à lista' }).click()
   await page.waitForURL(u => u.pathname === '/aprovacao' && u.searchParams.get('projetoId') === PROJETO_ID
     && !u.searchParams.has('status'))
-  await expect(page.locator('select.fsel').filter({ has: page.locator('option', { hasText: 'Todos os projetos' }) })).toHaveValue(PROJETO_ID)
+  await expect(page.getByTestId('seletor-projetos')).toHaveValue('Obra Teste E2E')
 })

@@ -15,6 +15,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { useRdos } from '@/hooks/useEmpresa'
 import { numeroRdo } from '@/lib/format'
 import { urlDoRdo } from '@/lib/rdo-display'
+import { projetosDaConsulta } from '@/lib/filtro-projetos'
 
 interface Props {
   rdoId:     string
@@ -39,9 +40,9 @@ function Navegacao({ rdoId, projetoId, numero, data }: Props) {
   const router = useRouter()
   const parametros = useSearchParams()
   const emFila = parametros.get('fila') === 'pendentes'
-  // Na fila, vale o mesmo recorte da lista de onde a pessoa veio (projeto, grupo, busca)
+  // Na fila, vale o mesmo recorte da lista de onde a pessoa veio (projetos, grupo, busca)
   const filtrosFila = {
-    projetoId: parametros.get('projetoId') || undefined,
+    projetoIds: projetosDaConsulta(new URLSearchParams(parametros.toString())),
     grupo:     parametros.get('grupo')     || undefined,
     busca:     parametros.get('busca')     || undefined,
   }

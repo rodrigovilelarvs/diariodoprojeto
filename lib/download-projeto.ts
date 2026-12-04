@@ -11,6 +11,7 @@
 
 import { api, mensagemErro } from '@/lib/api'
 import { gerarPdfRdo } from '@/lib/pdf'
+import { gravarProjetos } from '@/lib/filtro-projetos'
 import type { Rdo, ResumoMidiaItem } from '@/lib/types'
 
 // Cada parte do ZIP de mídias fecha assim que passa disso (o último arquivo
@@ -79,19 +80,23 @@ export interface FiltrosDownloadRdos {
   status?: string; grupo?: string; busca?: string; dataInicio?: string; dataFim?: string
 }
 
-// ── RDOs do projeto (todos, ou os do filtro/período), um PDF por RDO, dentro de um .zip ──
+// ── RDOs de um ou mais projetos (todos, ou os do filtro/período), um PDF por RDO, dentro de um .zip ──
+// Com mais de um projeto, cada um ganha a sua pasta dentro do .zip.
 export async function baixarTodosRdosPdf(
-  projetoId: string,
-  projetoNome: string,
+  projetos: string | string[],
+  projetoNome: string, // nome do projeto (usado no nome do .zip quando é um só)
   tenantNome: string | undefined,
   onProgresso?: (feito: number, total: number) => void,
   filtros: FiltrosDownloadRdos = {},
 ): Promise<ResultadoDownload> {
   const { default: JSZip } = await import('jszip')
 
-  const params = new URLSearchParams({ projetoId, por: '100000', sortBy: 'numero', sortDir: 'asc' })
+  const ids = Array.isArray(projetos) ? projetos : [projetos]
+  const varios = ids.length > 1
+  const params = new URLSearchParams({ por: '100000', sortBy: 'numero', sortDir: 'asc' })
+  gravarProjetos(params, ids)
   for (const [chave, valor] of Object.entries(filtros)) if (valor) params.set(chave, valor)
-  const lista = await api.get<{ rdos: { id: string; numero: number }[] }>(`/api/app/rdos?${params}`)
+  const lista = await api.get<{ rdos: { id: string; numero: number; projeto?: { id: string; nome: string } }[] }>(`/api/app/rdos?${params}`)
   if (lista.rdos.length === 0) throw new Error('Nenhum RDO encontrado para baixar.')
 
   const zip = new JSZip()
@@ -99,15 +104,32 @@ export async function baixarTodosRdosPdf(
   let baixados = 0
   let feito = 0
 
+  // uma pasta por projeto (dois projetos com o mesmo nome não se misturam)
+  const pastas = new Map<string, string>()
+  const pastaDo = (projeto?: { id: string; nome: string }) => {
+    if (!varios || !projeto) return ''
+    let pasta = pastas.get(projeto.id)
+    if (!pasta) {
+      const base = slugify(projeto.nome)
+      const usadas = new Set(pastas.values())
+      pasta = `${base}/`
+      for (let n = 2; usadas.has(pasta); n++) pasta = `${base}-${n}/`
+      pastas.set(projeto.id, pasta)
+    }
+    return pasta
+  }
+  // as pastas são definidas na ordem da lista, para não mudarem de um download para outro
+  lista.rdos.forEach(r => pastaDo(r.projeto))
+
   await executarEmLotes(lista.rdos, 3, async (rdo) => {
     try {
       const rdoCompleto = await api.get<Rdo>(`/api/app/rdos/${rdo.id}`)
       const resultado = await gerarPdfRdo(rdoCompleto, tenantNome, { retornarBlob: true })
       if (!resultado) throw new Error('PDF não gerado.')
-      zip.file(nomePdfNoZip(resultado.nomeArq, rdoCompleto.status), resultado.blob)
+      zip.file(pastaDo(rdo.projeto) + nomePdfNoZip(resultado.nomeArq, rdoCompleto.status), resultado.blob)
       baixados++
     } catch (err) {
-      falhas.push(`RDO #${rdo.numero}: ${mensagemErro(err, 'erro ao gerar o PDF')}`)
+      falhas.push(`RDO #${rdo.numero}${varios && rdo.projeto ? ` (${rdo.projeto.nome})` : ''}: ${mensagemErro(err, 'erro ao gerar o PDF')}`)
     }
     feito++
     onProgresso?.(feito, lista.rdos.length)
@@ -120,7 +142,7 @@ export async function baixarTodosRdosPdf(
 
   // o período entra no nome do arquivo, para não confundir um recorte com o projeto inteiro
   const periodo = filtros.dataInicio || filtros.dataFim ? `_${filtros.dataInicio ?? 'inicio'}_a_${filtros.dataFim ?? 'hoje'}` : ''
-  baixarBlob(await zip.generateAsync({ type: 'blob' }), `RDOs_${slugify(projetoNome)}${periodo}.zip`)
+  baixarBlob(await zip.generateAsync({ type: 'blob' }), `RDOs_${varios ? `${ids.length}-projetos` : slugify(projetoNome)}${periodo}.zip`)
   return { baixados, falhas, partes: 1 }
 }
 

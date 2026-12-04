@@ -25,7 +25,7 @@ test('a tela de Aprovação mostra só RDOs pendentes e não tem o filtro de sta
   // sem filtro de status e sem botão de novo RDO; os demais filtros continuam
   await expect(page.locator('select.fsel option', { hasText: 'Todos os status' })).toHaveCount(0)
   await expect(page.locator('.main').getByRole('button', { name: 'Novo RDO' })).toHaveCount(0)
-  await expect(page.locator('select.fsel option', { hasText: 'Todos os projetos' })).toHaveCount(1)
+  await expect(page.getByTestId('seletor-projetos')).toHaveValue('Todos os projetos')
   await expect(page.getByPlaceholder(/Buscar por projeto/)).toBeVisible()
 
   // só pendentes: todas as linhas trazem o selo "Pendente"

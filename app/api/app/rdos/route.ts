@@ -3,6 +3,7 @@
 // POST /api/app/rdos  — criar novo RDO
 
 import { filtroBuscaRdo } from '@/lib/busca-rdo'
+import { filtroIdDeProjetos, projetosDaConsulta } from '@/lib/filtro-projetos'
 import type { Prisma } from '@prisma/client'
 import { AtividadeStatus, LogCategoria, LogNivel, MaoDeObraCategoria, RdoStatus } from '@/lib/prisma-enums'
 
@@ -39,7 +40,7 @@ export async function GET(req: NextRequest) {
   const { tenantId } = auth.ctx
   const { searchParams } = new URL(req.url)
 
-  const projetoId = searchParams.get('projetoId') ?? undefined
+  const pedidos   = projetosDaConsulta(searchParams) // um ou mais projetos; vazio = todos
   const status    = searchParams.get('status')    as RdoStatus | null
   const pagina    = Number(searchParams.get('pagina')  ?? 1)
   const por       = Number(searchParams.get('por')     ?? 20)
@@ -65,7 +66,7 @@ export async function GET(req: NextRequest) {
   // Projetos com acesso restrito que este usuário não integra ficam de fora
   const projetosExcluidos: string[] = await projetosSemAcesso(tenantId, auth.ctx)
 
-  if (projetoId && projetosExcluidos.includes(projetoId)) {
+  if (pedidos.length > 0 && pedidos.every(id => projetosExcluidos.includes(id))) {
     return NextResponse.json({ rdos: [], total: 0, pagina, por })
   }
 
@@ -75,10 +76,12 @@ export async function GET(req: NextRequest) {
     return NextResponse.json({ rdos: [], total: 0, pagina, por })
   }
 
+  const idProjeto = filtroIdDeProjetos(pedidos, projetosExcluidos).id
+
   // Tudo menos o filtro de status: serve também para as contagens dos cartões (ver porStatus)
   const whereSemStatus = {
     projeto: { tenantId, ...(grupo ? { grupo } : {}) },
-    ...(projetoId ? { projetoId } : projetosExcluidos.length > 0 ? { projetoId: { notIn: projetosExcluidos } } : {}),
+    ...(idProjeto !== undefined ? { projetoId: idProjeto } : {}),
     ...(dataParam ? { data: new Date(dataParam) } : dataInicio || dataFim ? { data: { ...(dataInicio ? { gte: dataInicio } : {}), ...(dataFim ? { lte: dataFim } : {}) } } : {}),
     ...(busca     ? { OR: busca } : {}),
   }
