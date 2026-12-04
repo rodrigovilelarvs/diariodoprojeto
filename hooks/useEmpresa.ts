@@ -454,6 +454,7 @@ export interface DiaHoras {
   data: string; diaSemana: number; tipoDia: TipoDiaHH
   pessoas: number; normais: number; extras: number; noturnas: number; total: number; valor: number | null
   linhas: LinhaHorasDia[]
+  atividades: Array<{ projeto: string; texto: string }> // observações dos RDOs do dia
 }
 export interface PessoaHoras {
   funcao: string; projetos: string[]; dias: number

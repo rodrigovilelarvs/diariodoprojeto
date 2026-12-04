@@ -14,6 +14,7 @@ import { infoDoDia } from '@/lib/feriados'
 
 type RdoHoras = {
   data: Date
+  observacoes: string | null
   projeto: { id: string; nome: string }
   maoDeObra: Array<{
     funcaoNome: string; quantidade: number; horaEntrada: string; horaSaida: string; totalHH: unknown; tipoHora: string; percentualExtra: number | null
@@ -59,6 +60,7 @@ export async function GET(req: NextRequest) {
     },
     select: {
       data: true,
+      observacoes: true,
       projeto: { select: { id: true, nome: true } },
       maoDeObra: {
         select: {
@@ -77,12 +79,15 @@ export async function GET(req: NextRequest) {
   const porPessoa = new Map<string, AcumuladoPessoa>()
 
   type Linha = { funcao: string; projeto: string; quantidade: number; horaEntrada: string; horaSaida: string; tipoHora: string; percentualExtra: number | null; horas: number; noturnas: number; valor: number | null }
-  const porDia = new Map<string, { normais: number; extras: number; noturnas: number; pessoasPorChave: Map<string, number>; valor: number; temValor: boolean; linhas: Linha[] }>()
+  const porDia = new Map<string, { normais: number; extras: number; noturnas: number; pessoasPorChave: Map<string, number>; valor: number; temValor: boolean; linhas: Linha[]; atividades: Array<{ projeto: string; texto: string }> }>()
 
   for (const r of rdos) {
     const dia = r.data.toISOString().slice(0, 10)
     if (r.maoDeObra.length === 0) continue // RDO sem mão de obra não tem horas: não vira linha do relatório
-    const acc = porDia.get(dia) ?? { normais: 0, extras: 0, noturnas: 0, pessoasPorChave: new Map<string, number>(), valor: 0, temValor: false, linhas: [] }
+    const acc = porDia.get(dia) ?? { normais: 0, extras: 0, noturnas: 0, pessoasPorChave: new Map<string, number>(), valor: 0, temValor: false, linhas: [], atividades: [] }
+    // Atividades executadas: o texto das observações do RDO (vai nas exportações)
+    const texto = (r.observacoes ?? '').replace(/\r\n?/g, '\n').trim()
+    if (texto) acc.atividades.push({ projeto: r.projeto.nome, texto })
     for (const mo of r.maoDeObra) {
       const horas = Number(mo.totalHH)
       const noturnas = horasNoturnas(mo.horaEntrada, mo.horaSaida, mo.quantidade)
@@ -116,7 +121,7 @@ export async function GET(req: NextRequest) {
     return {
       data, diaSemana: info.diaSemana, tipoDia: feriado ? 'FERIADO' : info.tipo,
       pessoas: Array.from(a.pessoasPorChave.values()).reduce((s, q) => s + q, 0), normais: arredonda2(a.normais), extras: arredonda2(a.extras), noturnas: arredonda2(a.noturnas), total: arredonda2(a.normais + a.extras),
-      valor: a.temValor ? arredonda2(a.valor) : null, linhas: a.linhas,
+      valor: a.temValor ? arredonda2(a.valor) : null, linhas: a.linhas, atividades: a.atividades,
     }
   })
 

@@ -10,7 +10,9 @@ export function numeroCsv(n: number | null | undefined): string {
   return String(Math.round(n * 100) / 100).replace('.', ',')
 }
 export function celulaCsv(v: string | number | null | undefined): string {
-  const t = v == null ? '' : typeof v === 'number' ? numeroCsv(v) : v
+  let t = v == null ? '' : typeof v === 'number' ? numeroCsv(v) : v
+  // texto que começa com = + - @ seria lido pelo Excel como fórmula (ex.: observação com "- item")
+  if (/^[=+\-@]/.test(t) && !/^-?\d+(,\d+)?$/.test(t)) t = ' ' + t
   return /[;"\n\r]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t
 }
 export function montarCsv(linhas: Array<Array<string | number | null | undefined>>): string {

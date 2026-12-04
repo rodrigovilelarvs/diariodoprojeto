@@ -26,6 +26,9 @@ test.describe('regras de hora normal/extra e custo (funções puras)', () => {
     expect(numeroCsv(null)).toBe('')
     expect(celulaCsv(2.25)).toBe('2,25')
     expect(celulaCsv('a;b')).toBe('"a;b"')
+    expect(celulaCsv('- montagem')).toBe(' - montagem')   // não vira fórmula no Excel
+    expect(celulaCsv('=1+1')).toBe(' =1+1')
+    expect(celulaCsv('-5,5')).toBe('-5,5')
     expect(montarCsv([['Horas', 7.5], ['x', null]])).toBe('\uFEFFHoras;7,5\r\nx;')
   })
 
@@ -389,6 +392,7 @@ test('Relatórios: aba "Horas por dia" destaca domingo e feriado; painel e pasta
     const domingo = await criarRdo(admin, '2027-11-07', [linha(8, { tipoHora: 'EXTRA', percentualExtra: 100 })])   // domingo
     const feriado = await criarRdo(admin, '2027-11-09', [linha(6, { tipoHora: 'EXTRA', percentualExtra: 100 })])   // terça (feriado marcado)
     const domingoNormal = await criarRdo(admin, '2027-11-14', [linha(8, { tipoHora: 'NORMAL' })])                     // domingo com hora normal
+    expect((await admin.patch(`/api/app/rdos/${domingo}`, { data: { observacoes: '- Montagem da tubulacao\nSolda no galpao' } })).status()).toBe(200)
     await aprovar(admin, domingo)
     await aprovar(admin, feriado)
     await aprovar(admin, domingoNormal)
@@ -445,6 +449,9 @@ test('Relatórios: aba "Horas por dia" destaca domingo e feriado; painel e pasta
     const total = csv[csv.length - 1].split(';')
     expect(total[0]).toBe('TOTAL')
     expect(total[cab.indexOf('Horas')]).toBe('22')
+    // as observações do RDO (atividades executadas) saem na planilha
+    expect(cab[cab.length - 1]).toBe('Atividades executadas (observações)')
+    expect(csv.join('\r\n')).toContain(' - Montagem da tubulacao\nSolda no galpao')
     await expect(page.getByTestId('resumo-horas')).toContainText('22')
     // visão por pessoa
     await page.getByTestId('visao-pessoa').click()
@@ -456,6 +463,9 @@ test('Relatórios: aba "Horas por dia" destaca domingo e feriado; painel e pasta
       page.getByTestId('exportar-pdf-horas').click(),
     ])
     expect(download.suggestedFilename()).toBe('Horas-por-dia_2027-11-01_2027-11-30.pdf')
+    const pdf = readFileSync(await download.path(), 'latin1')
+    expect(pdf).toContain('Atividades executadas')
+    expect(pdf).toContain('Solda no galpao')
     // celular: a tabela vira cartões, com o subtotal da semana
     await page.setViewportSize({ width: 390, height: 800 })
     await expect(page.getByTestId('cartoes-horas')).toBeVisible()

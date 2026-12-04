@@ -91,7 +91,7 @@ export async function gerarPdfHoras(
   }
 
   // ── Tabela por dia (detalhe de cada pessoa + subtotal da semana) ──
-  type Celula = { content: string; styles?: Record<string, unknown> }
+  type Celula = { content: string; colSpan?: number; styles?: Record<string, unknown> }
   const alinhaDir = { halign: 'right' as const }
   const linha = (cel: string[], estilo: Record<string, unknown>, tipoCor?: RGB): Celula[] =>
     cel.map((content, i) => ({
@@ -116,6 +116,13 @@ export async function gerarPdfHoras(
           String(l.quantidade), extra ? '-' : fmt(l.horas), extra ? fmt(l.horas) : '-', num(l.noturnas), fmt(l.horas),
           ...(temValor ? [l.valor != null ? brl(l.valor) : '-'] : []),
         ], { fillColor: BRANCO, textColor: COR.ts, fontSize: 6.5 }))
+      }
+      // atividades executadas (observações do RDO), uma faixa por projeto, na largura toda da tabela
+      for (const a of d.atividades) {
+        corpo.push([
+          { content: '', styles: { fillColor: BRANCO } },
+          { content: `Atividades executadas (${a.projeto}):\n${a.texto}`, colSpan: temValor ? 9 : 8, styles: { fillColor: BRANCO, textColor: COR.tp, fontSize: 6.8, halign: 'left', cellPadding: 1.6 } },
+        ])
       }
     }
     corpo.push(linha([
