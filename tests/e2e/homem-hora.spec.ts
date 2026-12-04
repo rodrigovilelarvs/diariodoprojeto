@@ -5,6 +5,7 @@ import { custoDaLinha, horasNoturnas, limparCampoCadastro, mesmaFuncao, nomeComp
 import { infoDoDia } from '../../lib/feriados'
 import { calcMoHH } from '../../lib/rdo-display'
 import { agruparPorRdo, agruparPorSemana, atalhosDePeriodo, celulaCsv, montarCsv, numeroCsv, semanaDoDia } from '../../lib/horas-relatorio'
+import { filtroIdDeProjetos, projetosDaConsulta } from '../../lib/filtro-projetos'
 import { readFileSync } from 'node:fs'
 
 // Modalidade "por homem-hora" (H/H): o projeto é medido por horas trabalhadas, e não por % das atividades.
@@ -567,6 +568,79 @@ test('Relatórios: aba "Horas por dia" destaca domingo e feriado; painel e pasta
     await page.goto(`/projetos/${PROJETO_ID}`)
     await expect(page.getByTestId('painel-hh')).toContainText('Saldo')
     await expect(page.getByTestId('painel-hh')).toContainText('Contratadas')
+  } finally {
+    await voltarParaAvanco(admin)
+    await admin.dispose()
+  }
+})
+
+test('seleção de projetos dos relatórios: um, vários ou todos, sem passar dos que a pessoa não pode ver', () => {
+  expect(projetosDaConsulta(new URLSearchParams('projetoId=a&projetoIds=b,a,'))).toEqual(['a', 'b'])
+  expect(projetosDaConsulta(new URLSearchParams(''))).toEqual([])
+  expect(filtroIdDeProjetos([], [])).toEqual({})
+  expect(filtroIdDeProjetos([], ['x'])).toEqual({ id: { notIn: ['x'] } })
+  expect(filtroIdDeProjetos(['a', 'b'], [])).toEqual({ id: { in: ['a', 'b'] } })
+  expect(filtroIdDeProjetos(['a', 'x'], ['x'])).toEqual({ id: 'a' })
+  expect(filtroIdDeProjetos(['x'], ['x'])).toEqual({ id: { in: [] } })   // só o restrito: não traz nada
+})
+
+test('Relatórios: marcar vários projetos filtra a tela, a consulta e o PDF', async ({ page, playwright }) => {
+  const admin = await apiComo(playwright)
+  try {
+    await configurarProjeto(admin, { modalidade: 'HOMEM_HORA' })
+    await criarRdo(admin, '2028-06-06', [linha(8, { funcaoNome: 'Carla - Pintora' })])
+    const consulta = async (ids: string) => (await (await admin.get(`/api/app/relatorios/horas?projetoIds=${ids}&dataInicio=2028-06-06&dataFim=2028-06-06&status=TODOS`)).json()).dias.length
+    expect(await consulta(`${PROJETO_ID},p-extra`)).toBe(1)
+    expect(await consulta('p-extra,p-outro')).toBe(0)
+
+    // um segundo projeto por H/H na lista, para haver o que marcar
+    await page.route(/\/api\/app\/projetos(\?.*)?$/, async route => {
+      if (route.request().method() !== 'GET') return route.continue()
+      const resposta = await route.fetch()
+      const lista = await resposta.json()
+      await route.fulfill({ response: resposta, json: [...lista, { ...lista[0], id: 'p-extra', nome: 'Obra Extra HH', modalidade: 'HOMEM_HORA' }] })
+    })
+    await login(page)
+    await page.goto('/relatorios')
+    const aba = page.getByRole('button', { name: /Horas por dia/ })
+    await expect(async () => {
+      await aba.click()
+      await expect(page.getByTestId('relatorio-horas')).toBeVisible({ timeout: 1500 })
+    }).toPass({ timeout: 20_000 })
+    await page.getByLabel('Data inicial').fill('2028-06-06')
+    await page.getByLabel('Data final').fill('2028-06-06')
+    await page.locator('select').filter({ has: page.locator('option[value="TODOS"]') }).selectOption('TODOS')
+
+    const seletor = page.getByTestId('seletor-projetos')
+    await expect(seletor).toContainText('Todos os projetos por homem-hora')
+    await seletor.click()
+    const painel = page.getByRole('group', { name: 'Escolher projetos' })
+    await painel.getByRole('checkbox', { name: 'Obra Extra HH' }).check()
+    await expect(seletor).toContainText('Obra Extra HH')
+    await expect(page.getByTestId('relatorio-horas')).not.toContainText('06/06/2028')
+    const pedido = page.waitForRequest(r => r.url().includes('/relatorios/horas') && new URL(r.url()).searchParams.get('projetoIds') === `p-extra,${PROJETO_ID}`)
+    await painel.getByRole('checkbox', { name: 'Obra Teste E2E' }).check()
+    await pedido
+    await expect(seletor).toContainText('2 projetos selecionados')
+    await painel.getByRole('button', { name: 'Pronto' }).click()
+    await expect(painel).toHaveCount(0)
+    await expect(page.getByTestId('tabela-horas')).toContainText('06/06/2028')
+
+    const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('exportar-pdf-horas').click()])
+    const pdf = readFileSync(await download.path(), 'latin1')
+    expect(pdf).toContain('2 projetos selecionados')
+    expect(pdf).toContain('Projetos: Obra Extra HH, Obra Teste E2E')
+
+    // visão geral: o mesmo filtro de vários projetos
+    await page.getByRole('button', { name: /Visão geral/ }).click()
+    await seletor.click()
+    await painel.getByRole('checkbox', { name: 'Obra Extra HH' }).check()
+    const geral = page.waitForRequest(r => /\/api\/app\/relatorios\?/.test(r.url()) && new URL(r.url()).searchParams.get('projetoIds') === `p-extra,${PROJETO_ID}`)
+    await painel.getByRole('checkbox', { name: 'Obra Teste E2E' }).check()
+    await geral
+    await expect(seletor).toContainText('2 projetos selecionados')
+    await painel.getByRole('button', { name: 'Limpar seleção' }).click()
+    await expect(seletor).toContainText('Todos os projetos')
   } finally {
     await voltarParaAvanco(admin)
     await admin.dispose()

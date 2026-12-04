@@ -1,5 +1,5 @@
 // src/api/app/relatorios/horas/route.ts
-// GET /api/app/relatorios/horas?projetoId=&dataInicio=AAAA-MM-DD&dataFim=AAAA-MM-DD&status=APROVADO|TODOS
+// GET /api/app/relatorios/horas?projetoIds=a,b&dataInicio=AAAA-MM-DD&dataFim=AAAA-MM-DD&status=APROVADO|TODOS
 //
 // Horas por dia dos projetos por HOMEM-HORA: para cada data, o tipo do dia (útil, sábado, domingo ou
 // feriado), as horas normais e extras e, quando as funções têm valor da hora, o custo. Não há cadastro
@@ -11,6 +11,7 @@ import { prisma } from '@/lib/prisma'
 import { requireAuth, podeVerRelatorios, projetosSemAcesso, soVeRdosEnviados, STATUS_RDO_VISIVEIS_AO_VISUALIZADOR } from '@/lib/auth'
 import { arredonda2, custoDaLinha, horasNoturnas, numeroOuNull } from '@/lib/homem-hora'
 import { infoDoDia } from '@/lib/feriados'
+import { filtroIdDeProjetos, projetosDaConsulta } from '@/lib/filtro-projetos'
 
 type RdoHoras = {
   id: string
@@ -38,11 +39,11 @@ export async function GET(req: NextRequest) {
   const padraoFim = hoje.toISOString().slice(0, 10)
   const dataInicio = /^\d{4}-\d{2}-\d{2}$/.test(q.get('dataInicio') ?? '') ? q.get('dataInicio')! : padraoInicio
   const dataFim = /^\d{4}-\d{2}-\d{2}$/.test(q.get('dataFim') ?? '') ? q.get('dataFim')! : padraoFim
-  const projetoId = q.get('projetoId') || undefined
+  const pedidos = projetosDaConsulta(q) // um ou mais projetos; vazio = todos
   const todos = q.get('status') === 'TODOS'
 
   const ocultos = await projetosSemAcesso(tenantId, auth.ctx)
-  if (projetoId && ocultos.includes(projetoId)) {
+  if (pedidos.length > 0 && pedidos.every(id => ocultos.includes(id))) {
     return NextResponse.json({ erro: 'Projeto não encontrado.' }, { status: 404 })
   }
 
@@ -56,7 +57,7 @@ export async function GET(req: NextRequest) {
       ...filtroStatus,
       projeto: {
         tenantId, modalidade: 'HOMEM_HORA',
-        ...(projetoId ? { id: projetoId } : ocultos.length > 0 ? { id: { notIn: ocultos } } : {}),
+        ...filtroIdDeProjetos(pedidos, ocultos),
       },
       data: { gte: new Date(dataInicio), lte: new Date(dataFim) },
     },

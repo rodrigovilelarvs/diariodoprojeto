@@ -8,6 +8,7 @@ import { Topbar } from '@/components/layout/Topbar'
 import { Skeleton, Desvio } from '@/components/ui'
 import { gerarPdfRelatorio } from '@/lib/pdf'
 import { RelatorioHoras } from '@/components/relatorios/RelatorioHoras'
+import { SeletorProjetos } from '@/components/relatorios/SeletorProjetos'
 import { toast } from 'sonner'
 
 const OC_L: Record<string, string> = {
@@ -189,7 +190,7 @@ function MiniKpi({ icon, valor, label, cor, titulo }: { icon: string; valor: Rea
 export default function RelatoriosPage() {
   const { session } = useAppAuth()
   const [grupo, setGrupo]       = useState('')
-  const [projetoId, setProjetoId] = useState('')
+  const [projetoIds, setProjetoIds] = useState<string[]>([])
   const [preset, setPreset]     = useState<'7' | '30' | '90' | 'custom'>('30')
   const [dataInicio, setDataInicio] = useState('')
   const [dataFim, setDataFim]       = useState('')
@@ -209,7 +210,7 @@ export default function RelatoriosPage() {
 
   const usandoCustom = preset === 'custom' && !!dataInicio && !!dataFim
   const { data, isLoading } = useRelatorio({
-    projetoId: projetoId || undefined,
+    projetoIds,
     grupo:     grupo || undefined,
     ...(usandoCustom
       ? { dataInicio, dataFim }
@@ -218,11 +219,8 @@ export default function RelatoriosPage() {
 
   function onGrupoChange(novoGrupo: string) {
     setGrupo(novoGrupo)
-    // Se o projeto selecionado não pertence mais ao grupo escolhido, limpa
-    if (novoGrupo && projetoId) {
-      const p = (projetos ?? []).find(pr => pr.id === projetoId)
-      if (p?.grupo !== novoGrupo) setProjetoId('')
-    }
+    // Saem da seleção os projetos que não pertencem ao grupo escolhido
+    if (novoGrupo) setProjetoIds(ids => ids.filter(id => (projetos ?? []).find(p => p.id === id)?.grupo === novoGrupo))
   }
 
   const maxPeriodo = niceMax(Math.max(1, ...(data?.rdosPorPeriodo.pontos.map(p => p.total) ?? [1])))
@@ -254,17 +252,16 @@ export default function RelatoriosPage() {
     preset === '90' ? 'Último trimestre' : 'Período personalizado'
   const filtrosPartes: string[] = []
   if (grupo) filtrosPartes.push(`Grupo: ${grupo}`)
-  if (projetoId) {
-    const p = (projetos ?? []).find(pr => pr.id === projetoId)
-    if (p) filtrosPartes.push(`Projeto: ${p.nome}`)
-  }
+  const nomesProjetos = (projetos ?? []).filter(p => projetoIds.includes(p.id)).map(p => p.nome).sort((a, b) => a.localeCompare(b))
+  if (nomesProjetos.length === 1) filtrosPartes.push(`Projeto: ${nomesProjetos[0]}`)
+  if (nomesProjetos.length > 1) filtrosPartes.push(`${nomesProjetos.length} projetos selecionados`)
   const filtrosTexto = filtrosPartes.length > 0 ? filtrosPartes.join(' · ') : undefined
 
   async function handleExportarPdf() {
     if (!data) return
     setPdfLoading(true)
     try {
-      await gerarPdfRelatorio(data, { periodoLabel, filtrosTexto }, session?.tenantNome)
+      await gerarPdfRelatorio(data, { periodoLabel, filtrosTexto, projetos: nomesProjetos.length > 1 ? nomesProjetos : undefined }, session?.tenantNome)
       toast.success('PDF gerado!')
     } catch {
       toast.error('Erro ao gerar PDF.')
@@ -299,10 +296,7 @@ export default function RelatoriosPage() {
             <option value="">Todos os grupos</option>
             {grupos.map(g => <option key={g} value={g}>{g}</option>)}
           </select>
-          <select className="fsel" value={projetoId} onChange={e => setProjetoId(e.target.value)}>
-            <option value="">Todos os projetos</option>
-            {projetosFiltrados.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
-          </select>
+          <SeletorProjetos projetos={projetosFiltrados} selecionados={projetoIds} onChange={setProjetoIds} />
           <select className="fsel" value={preset} onChange={e => setPreset(e.target.value as '7' | '30' | '90' | 'custom')}>
             <option value="7">Últimos 7 dias</option>
             <option value="30">Últimos 30 dias</option>

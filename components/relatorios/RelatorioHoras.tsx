@@ -7,6 +7,7 @@ import { Fragment, useEffect, useMemo, useState } from 'react'
 import type { CSSProperties, ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Skeleton } from '@/components/ui'
+import { SeletorProjetos } from '@/components/relatorios/SeletorProjetos'
 import { useAppAuth } from '@/contexts/AuthContext'
 import { useRelatorioHoras, type DiaHoras, type PessoaHoras } from '@/hooks/useEmpresa'
 import { fmtData, numeroRdo } from '@/lib/format'
@@ -110,7 +111,7 @@ const dm = (iso: string) => fmtData(iso).slice(0, 5)
 
 export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
   const projetosHH = useMemo(() => projetos.filter(p => p.modalidade === 'HOMEM_HORA').sort((a, b) => a.nome.localeCompare(b.nome)), [projetos])
-  const [projetoId, setProjetoId] = useState('')
+  const [selecionados, setSelecionados] = useState<string[]>([]) // vazio = todos os projetos por H/H
   const [dataInicio, setDataInicio] = useState(inicioDoMes)
   const [dataFim, setDataFim] = useState(hojeISO)
   const [status, setStatus] = useState<'APROVADO' | 'TODOS'>('APROVADO')
@@ -122,7 +123,7 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
   const { session } = useAppAuth()
   const atalhos = useMemo(() => atalhosDePeriodo(hojeISO()), [])
 
-  const { data, isLoading } = useRelatorioHoras({ projetoId: projetoId || undefined, dataInicio, dataFim, status }, projetosHH.length > 0)
+  const { data, isLoading } = useRelatorioHoras({ projetoIds: selecionados, dataInicio, dataFim, status }, projetosHH.length > 0)
 
   const semanas = useMemo(() => agruparPorSemana(data?.dias ?? []), [data])
 
@@ -149,7 +150,7 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
     try {
       const { gerarPdfHoras } = await import('@/lib/pdf-horas')
       // o PDF segue a aba aberta: "Por pessoa" gera só o relatório por pessoa (a planilha também)
-      await gerarPdfHoras(data, { empresaNome: session?.tenantNome, projetoNome: projetosHH.find(p => p.id === projetoId)?.nome }, { somentePessoas: visao === 'pessoa' })
+      await gerarPdfHoras(data, { empresaNome: session?.tenantNome, projetoNomes: projetosHH.filter(p => selecionados.includes(p.id)).map(p => p.nome) }, { somentePessoas: visao === 'pessoa' })
     } catch {
       toast.error('Erro ao gerar PDF.')
     } finally {
@@ -165,7 +166,9 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
   // detalhe do dia: colunas próprias e alinhadas (pessoa, função, horário, tipo, qtd., horas, noturnas, valor)
   // "Qtd." só aparece se alguma linha tiver mais de 1 pessoa (em H/H cada linha costuma ser 1 pessoa)
   const temQtd = !!data && data.dias.some(d => d.linhas.some(l => l.quantidade > 1))
-  const mostraProjetoDetalhe = projetos.length > 1 && !projetoId
+  // a coluna Projeto aparece quando o relatório pode reunir mais de um
+  const variosProjetos = projetos.length > 1 && selecionados.length !== 1
+  const mostraProjetoDetalhe = variosProjetos
   const gradeDetalhe = `minmax(130px, 1.3fr) minmax(90px, 1fr)${mostraProjetoDetalhe ? ' minmax(90px, 1fr)' : ''} 108px 96px${temQtd ? ' 44px' : ''} 66px 72px${temValor ? ' 98px' : ''}`
   const colunasDireita = ['Qtd.', 'Horas', 'Noturnas', 'Valor']
   const celulaDir: CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
@@ -174,10 +177,7 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
   return (
     <div data-testid="relatorio-horas">
       <div className="fr-row">
-        <select className="fsel" aria-label="Projeto" value={projetoId} onChange={e => setProjetoId(e.target.value)}>
-          <option value="">Todos os projetos por homem-hora</option>
-          {projetosHH.map(p => <option key={p.id} value={p.id}>{p.nome}</option>)}
-        </select>
+        <SeletorProjetos projetos={projetosHH} selecionados={selecionados} onChange={setSelecionados} rotuloTodos="Todos os projetos por homem-hora" />
         <input type="date" className="fi" aria-label="Data inicial" style={{ width: 140 }} value={dataInicio} onChange={e => setDataInicio(e.target.value)} />
         <span style={{ fontSize: 11, color: 'var(--tm)' }}>até</span>
         <input type="date" className="fi" aria-label="Data final" style={{ width: 140 }} value={dataFim} onChange={e => setDataFim(e.target.value)} />
@@ -259,9 +259,9 @@ export function RelatorioHoras({ projetos }: { projetos: Projeto[] }) {
           </div>
 
           {visao === 'pessoa' ? (
-            <ResumoPorPessoa pessoas={data.pessoas} totais={t} temValor={temValor} projetos={projetos} projetoId={projetoId} status={status} mobile={ehMobile} dias={data.dias} abertas={pessoasAbertas} alternar={alternarPessoa} />
+            <ResumoPorPessoa pessoas={data.pessoas} totais={t} temValor={temValor} variosProjetos={variosProjetos} status={status} mobile={ehMobile} dias={data.dias} abertas={pessoasAbertas} alternar={alternarPessoa} />
           ) : ehMobile ? (
-            <CartoesDias semanas={semanas} totais={t} temValor={temValor} abertos={abertos} alternar={alternar} semDados={data.dias.length === 0} status={status} projetoMostra={projetos.length > 1 && !projetoId} />
+            <CartoesDias semanas={semanas} totais={t} temValor={temValor} abertos={abertos} alternar={alternar} semDados={data.dias.length === 0} status={status} projetoMostra={variosProjetos} />
           ) : (<>
 
           {/* o quadro rola por dentro: cabeçalho e total ficam fixos quando o período é longo */}
@@ -543,14 +543,14 @@ function DetalhePessoa({ dias, funcao, temValor }: { dias: DiaHoras[]; funcao: s
   )
 }
 
-function ResumoPorPessoa({ pessoas, totais, temValor, projetos, projetoId, status, mobile, dias, abertas, alternar }: {
+function ResumoPorPessoa({ pessoas, totais, temValor, variosProjetos, status, mobile, dias, abertas, alternar }: {
   dias: DiaHoras[]; abertas: Set<string>; alternar: (p: string) => void
   pessoas: PessoaHoras[]; totais: NonNullable<ReturnType<typeof useRelatorioHoras>['data']>['totais']; temValor: boolean
-  projetos: Projeto[]; projetoId: string; status: 'APROVADO' | 'TODOS'; mobile: boolean
+  variosProjetos: boolean; status: 'APROVADO' | 'TODOS'; mobile: boolean
 }) {
   const direita: CSSProperties = { textAlign: 'right', fontVariantNumeric: 'tabular-nums' }
   const cabecalho: CSSProperties = { position: 'sticky', top: 0, zIndex: 2, background: 'var(--s1)' }
-  const mostraProjeto = projetos.length > 1 && !projetoId
+  const mostraProjeto = variosProjetos
   if (mobile) {
     return (
       <div data-testid="cartoes-pessoas" style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>

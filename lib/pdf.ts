@@ -995,7 +995,7 @@ function niceMaxPdf(valor: number): number {
 
 export async function gerarPdfRelatorio(
   data: RelatorioResponse,
-  filtros: { periodoLabel: string; filtrosTexto?: string },
+  filtros: { periodoLabel: string; filtrosTexto?: string; projetos?: string[] },
   empresaNome?: string,
   opcoes?: { retornarBlob?: boolean },
 ): Promise<{ blob: Blob; nomeArq: string } | void> {
@@ -1258,6 +1258,13 @@ export async function gerarPdfRelatorio(
   txt(`${fmtData(data.dataInicio)} a ${fmtData(data.dataFim)}`, M+2, 19.5, { size:7, cor:COR.ts })
 
   y = HEADER_H + 4
+  if (filtros.projetos?.length) {
+    // quais projetos entraram no relatório
+    doc.setFontSize(7); doc.setFont('helvetica', 'normal')
+    const linhasProjetos: string[] = doc.splitTextToSize('Projetos: ' + filtros.projetos.join(', '), W - M * 2)
+    linhasProjetos.forEach((l, i) => txt(l, M, y + 1 + i * 3.2, { size:7, cor:COR.ts }))
+    y += linhasProjetos.length * 3.2 + 2
+  }
 
   // ════════════════════════════════════════════════════
   // INDICADORES

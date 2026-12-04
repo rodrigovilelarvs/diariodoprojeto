@@ -472,9 +472,9 @@ export interface RelatorioHoras {
   funcoesSemValor: string[]
 }
 
-export function useRelatorioHoras(filtros: { projetoId?: string; dataInicio: string; dataFim: string; status: 'APROVADO' | 'TODOS' }, habilitado = true) {
+export function useRelatorioHoras(filtros: { projetoIds?: string[]; dataInicio: string; dataFim: string; status: 'APROVADO' | 'TODOS' }, habilitado = true) {
   const p = new URLSearchParams({ dataInicio: filtros.dataInicio, dataFim: filtros.dataFim, status: filtros.status })
-  if (filtros.projetoId) p.set('projetoId', filtros.projetoId)
+  if (filtros.projetoIds?.length) p.set('projetoIds', [...filtros.projetoIds].sort().join(','))
   return useQuery({
     queryKey: ['relatorio-horas', Object.fromEntries(p)] as const,
     queryFn:  () => api.get<RelatorioHoras>(`/api/app/relatorios/horas?${p.toString()}`),
@@ -639,7 +639,7 @@ export function useCancelarConvite() {
 // ════════════════════════════════════════
 
 export interface RelatorioFiltros {
-  projetoId?:  string
+  projetoIds?: string[] // um ou mais; vazio = todos
   grupo?:      string
   periodo?:    number  // dias — ignorado quando dataInicio/dataFim são informados
   dataInicio?: string  // YYYY-MM-DD
@@ -647,9 +647,9 @@ export interface RelatorioFiltros {
 }
 
 export function useRelatorio(filtros: RelatorioFiltros = {}) {
-  const { projetoId, grupo, periodo, dataInicio, dataFim } = filtros
+  const { projetoIds, grupo, periodo, dataInicio, dataFim } = filtros
   const params = new URLSearchParams()
-  if (projetoId)  params.set('projetoId', projetoId)
+  if (projetoIds?.length) params.set('projetoIds', [...projetoIds].sort().join(','))
   if (grupo)      params.set('grupo', grupo)
   if (dataInicio && dataFim) {
     params.set('dataInicio', dataInicio)

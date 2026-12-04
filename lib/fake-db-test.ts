@@ -603,7 +603,10 @@ const fakeDbBase = {
       const projetoId = where?.projetoId ?? where?.projeto?.id
       if (projetoId in PROJETOS_CONCLUIDOS) return rdosConcluidoFiltrados(projetoId, where)
       let lista = [...rdosCriados.values()]
-      if (projetoId) lista = lista.filter(r => r.projetoId === projetoId)
+      if (typeof projetoId === 'string') lista = lista.filter(r => r.projetoId === projetoId)
+      // vários projetos (filtro dos relatórios) ou todos menos os de acesso restrito
+      else if (projetoId?.in) lista = [...lista, ...rdosConcluido.values()].filter(r => projetoId.in.includes(r.projetoId))
+      else if (projetoId?.notIn) lista = lista.filter(r => !projetoId.notIn.includes(r.projetoId))
       // Filtros usados pela tela de relatórios — sem isso, um RDO criado
       // por outro teste (ex.: em rascunho) vaza pras métricas que exigem
       // status/enviadoEm específicos e quebra a rota com dado inconsistente.

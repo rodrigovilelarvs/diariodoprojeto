@@ -1,5 +1,5 @@
 // src/api/app/relatorios/route.ts
-// GET /api/app/relatorios?projetoId=&grupo=&periodo=30
+// GET /api/app/relatorios?projetoIds=a,b&grupo=&periodo=30
 //                        &dataInicio=YYYY-MM-DD&dataFim=YYYY-MM-DD
 //
 // periodo (dias) é usado quando dataInicio/dataFim não são informados —
@@ -9,6 +9,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { prisma } from '@/lib/prisma'
 import { requireAuth, podeVerRelatorios, projetosSemAcesso, soVeRdosEnviados, STATUS_RDO_VISIVEIS_AO_VISUALIZADOR } from '@/lib/auth'
 import { calcDesvio, calcPctPlanejado, calcProgressoPonderado } from '@/lib/rdo-display'
+import { filtroIdDeProjetos, projetosDaConsulta } from '@/lib/filtro-projetos'
 
 // `prisma` não carrega os tipos gerados do Prisma Client neste projeto (ver
 // lib/prisma.ts) — anotados aqui localmente com a forma real de cada query.
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest) {
   const { tenantId } = auth.ctx
   const { searchParams } = new URL(req.url)
 
-  const projetoId      = searchParams.get('projetoId') ?? undefined
+  const pedidos        = projetosDaConsulta(searchParams) // um ou mais projetos; vazio = todos
   const grupo          = searchParams.get('grupo') ?? undefined
   const periodo        = Number(searchParams.get('periodo') ?? 30) // dias
   const dataInicioParam = searchParams.get('dataInicio')
@@ -54,9 +55,7 @@ export async function GET(req: NextRequest) {
 
   // Projetos que este usuário não pode ver (acesso restrito) ficam fora dos números
   const ocultos = await projetosSemAcesso(tenantId, auth.ctx)
-  const filtroId = projetoId
-    ? { id: ocultos.includes(projetoId) ? '__sem_acesso__' : projetoId }
-    : ocultos.length > 0 ? { id: { notIn: ocultos } } : {}
+  const filtroId = filtroIdDeProjetos(pedidos, ocultos)
 
   // Filtro base — sempre scoped ao tenant
   const whereRdo = {

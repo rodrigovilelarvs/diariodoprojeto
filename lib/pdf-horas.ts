@@ -26,7 +26,7 @@ const ROTULO_DIA: Record<string, string> = { SABADO: 'Sábado', DOMINGO: 'Doming
 
 export async function gerarPdfHoras(
   dados: RelatorioHoras,
-  filtros: { empresaNome?: string; projetoNome?: string },
+  filtros: { empresaNome?: string; projetoNomes?: string[] }, // projetos escolhidos; vazio = todos
   // somentePessoas: o relatório da aba "Por pessoa" (sem a tabela por dia)
   opcoes?: { retornarBlob?: boolean; somentePessoas?: boolean },
 ): Promise<{ blob: Blob; nomeArq: string } | void> {
@@ -60,8 +60,9 @@ export async function gerarPdfHoras(
   txt(titulo, W / 2, 7, { size: 8.5, bold: true, cor: COR.ts, align: 'center' })
   txt(filtros.empresaNome?.trim() || 'Relatório de horas', M + 2, 14.5, { size: 12, bold: true, cor: COR.tp })
   txt(`${fmtData(dados.periodo.dataInicio)} a ${fmtData(dados.periodo.dataFim)}`, W - M, 9.5, { size: 11, bold: true, cor: COR.ta, align: 'right' })
+  const nomes = filtros.projetoNomes ?? []
   const filtrosTexto = [
-    filtros.projetoNome ? `Projeto: ${filtros.projetoNome}` : 'Todos os projetos por homem-hora',
+    nomes.length === 1 ? `Projeto: ${nomes[0]}` : nomes.length > 1 ? `${nomes.length} projetos selecionados` : 'Todos os projetos por homem-hora',
     dados.status === 'APROVADO' ? 'Só RDOs aprovados' : 'Todos os RDOs (inclui pendentes e rascunhos)',
   ].join(' · ')
   txt(filtrosTexto, W - M, 14.5, { size: 7, cor: COR.ts, align: 'right' })
@@ -81,6 +82,13 @@ export async function gerarPdfHoras(
   const gap = 2.5
   const cardW = (CW - gap * (cartoes.length - 1)) / cartoes.length
   let y = HEADER_H + 5
+  if (nomes.length > 1) {
+    // quais projetos entraram no relatório
+    doc.setFontSize(7); doc.setFont('helvetica', 'normal')
+    const linhasProjetos: string[] = doc.splitTextToSize(`Projetos: ${nomes.join(', ')}`, CW)
+    linhasProjetos.forEach((l, i) => txt(l, M, y + 1 + i * 3.2, { size: 7, cor: COR.ts }))
+    y += linhasProjetos.length * 3.2 + 2
+  }
   cartoes.forEach((c, i) => {
     const x = M + i * (cardW + gap)
     rect(x, y, cardW, 14, COR.s1, 1.5)
@@ -172,7 +180,7 @@ export async function gerarPdfHoras(
     rect(M, yy - 5, 1.4, 7, COR.ta)
     txt('Resumo por pessoa no período', M + 3.5, yy, { size: 9, bold: true, cor: COR.tp })
     yy += 5
-    const mostraProjeto = !filtros.projetoNome && new Set(dados.pessoas.flatMap((p) => p.projetos)).size > 1
+    const mostraProjeto = nomes.length !== 1 && new Set(dados.pessoas.flatMap((p) => p.projetos)).size > 1
     const textos = ['Nome', 'Função', ...(mostraProjeto ? ['Projeto'] : [])]
     const numeros = ['Dias', 'Normais', 'Extras (por percentual)', 'Noturnas', 'Total H/H', ...(temValor ? ['Valor'] : [])]
     const larguras = [14, 20, 54, 20, 22, ...(temValor ? [30] : [])]
