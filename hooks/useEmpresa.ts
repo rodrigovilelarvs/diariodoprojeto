@@ -449,12 +449,12 @@ export function useEditarFuncao() {
 
 // ── Relatório de horas por dia (projetos por homem-hora) ──
 export type TipoDiaHH = 'UTIL' | 'SABADO' | 'DOMINGO' | 'FERIADO'
-export interface LinhaHorasDia { funcao: string; projeto: string; quantidade: number; horaEntrada: string; horaSaida: string; tipoHora: string; percentualExtra: number | null; horas: number; noturnas: number; valor: number | null }
+export interface LinhaHorasDia { rdoId: string; rdo: number; funcao: string; projeto: string; quantidade: number; horaEntrada: string; horaSaida: string; tipoHora: string; percentualExtra: number | null; horas: number; noturnas: number; valor: number | null }
 export interface DiaHoras {
   data: string; diaSemana: number; tipoDia: TipoDiaHH
   pessoas: number; normais: number; extras: number; noturnas: number; total: number; valor: number | null
   linhas: LinhaHorasDia[]
-  atividades: Array<{ projeto: string; texto: string }> // observações dos RDOs do dia
+  atividades: Array<{ rdoId: string; rdo: number; projeto: string; texto: string }> // observações dos RDOs do dia
 }
 export interface PessoaHoras {
   funcao: string; projetos: string[]; dias: number

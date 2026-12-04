@@ -64,6 +64,24 @@ export function agruparPorSemana<T extends DiaComHoras>(dias: T[]): SemanaHoras<
   return semanas
 }
 
+// Um dia pode ter vários RDOs (um por serviço): junta cada descrição de atividades com a mão de obra do mesmo RDO,
+// mantendo a ordem em que as linhas chegam
+export interface GrupoRdo<L> { rdoId: string; rdo: number; projeto: string; texto: string; linhas: L[] }
+export function agruparPorRdo<L extends { rdoId: string; rdo: number; projeto: string }>(
+  linhas: L[], atividades: Array<{ rdoId: string; texto: string }>,
+): GrupoRdo<L>[] {
+  const grupos = new Map<string, GrupoRdo<L>>()
+  for (const l of linhas) {
+    let g = grupos.get(l.rdoId)
+    if (!g) {
+      g = { rdoId: l.rdoId, rdo: l.rdo, projeto: l.projeto, texto: atividades.find(a => a.rdoId === l.rdoId)?.texto ?? '', linhas: [] }
+      grupos.set(l.rdoId, g)
+    }
+    g.linhas.push(l)
+  }
+  return Array.from(grupos.values())
+}
+
 export interface AtalhoPeriodo { id: string; rotulo: string; inicio: string; fim: string }
 
 // Atalhos de período a partir da data de hoje (AAAA-MM-DD)

@@ -13,6 +13,8 @@ import { arredonda2, custoDaLinha, horasNoturnas, numeroOuNull } from '@/lib/hom
 import { infoDoDia } from '@/lib/feriados'
 
 type RdoHoras = {
+  id: string
+  numero: number
   data: Date
   observacoes: string | null
   projeto: { id: string; nome: string }
@@ -59,6 +61,8 @@ export async function GET(req: NextRequest) {
       data: { gte: new Date(dataInicio), lte: new Date(dataFim) },
     },
     select: {
+      id: true,
+      numero: true,
       data: true,
       observacoes: true,
       projeto: { select: { id: true, nome: true } },
@@ -71,6 +75,8 @@ export async function GET(req: NextRequest) {
     },
     orderBy: { data: 'asc' },
   })
+  // dentro do dia: por projeto e número do RDO (um dia pode ter vários RDOs, um por serviço)
+  rdos.sort((a, b) => a.data.getTime() - b.data.getTime() || a.projeto.nome.localeCompare(b.projeto.nome) || a.numero - b.numero)
 
   const semValor = new Set<string>()
 
@@ -78,8 +84,8 @@ export async function GET(req: NextRequest) {
   type AcumuladoPessoa = { projetos: Set<string>; dias: Set<string>; normais: number; extras: number; noturnas: number; valor: number; temValor: boolean; extrasPorPercentual: Map<number, number> }
   const porPessoa = new Map<string, AcumuladoPessoa>()
 
-  type Linha = { funcao: string; projeto: string; quantidade: number; horaEntrada: string; horaSaida: string; tipoHora: string; percentualExtra: number | null; horas: number; noturnas: number; valor: number | null }
-  const porDia = new Map<string, { normais: number; extras: number; noturnas: number; pessoasPorChave: Map<string, number>; valor: number; temValor: boolean; linhas: Linha[]; atividades: Array<{ projeto: string; texto: string }> }>()
+  type Linha = { rdoId: string; rdo: number; funcao: string; projeto: string; quantidade: number; horaEntrada: string; horaSaida: string; tipoHora: string; percentualExtra: number | null; horas: number; noturnas: number; valor: number | null }
+  const porDia = new Map<string, { normais: number; extras: number; noturnas: number; pessoasPorChave: Map<string, number>; valor: number; temValor: boolean; linhas: Linha[]; atividades: Array<{ rdoId: string; rdo: number; projeto: string; texto: string }> }>()
 
   for (const r of rdos) {
     const dia = r.data.toISOString().slice(0, 10)
@@ -87,7 +93,7 @@ export async function GET(req: NextRequest) {
     const acc = porDia.get(dia) ?? { normais: 0, extras: 0, noturnas: 0, pessoasPorChave: new Map<string, number>(), valor: 0, temValor: false, linhas: [], atividades: [] }
     // Atividades executadas: o texto das observações do RDO (vai nas exportações)
     const texto = (r.observacoes ?? '').replace(/\r\n?/g, '\n').trim()
-    if (texto) acc.atividades.push({ projeto: r.projeto.nome, texto })
+    if (texto) acc.atividades.push({ rdoId: r.id, rdo: r.numero, projeto: r.projeto.nome, texto })
     for (const mo of r.maoDeObra) {
       const horas = Number(mo.totalHH)
       const noturnas = horasNoturnas(mo.horaEntrada, mo.horaSaida, mo.quantidade)
@@ -109,7 +115,7 @@ export async function GET(req: NextRequest) {
       const chavePessoa = r.projeto.id + '|' + mo.funcaoNome
       acc.pessoasPorChave.set(chavePessoa, Math.max(acc.pessoasPorChave.get(chavePessoa) ?? 0, mo.quantidade))
       if (valor == null) semValor.add(mo.funcaoNome); else { acc.valor += valor; acc.temValor = true }
-      acc.linhas.push({ funcao: mo.funcaoNome, projeto: r.projeto.nome, quantidade: mo.quantidade, horaEntrada: mo.horaEntrada, horaSaida: mo.horaSaida, tipoHora: mo.tipoHora, percentualExtra: mo.percentualExtra, horas: arredonda2(horas), noturnas: arredonda2(noturnas), valor })
+      acc.linhas.push({ rdoId: r.id, rdo: r.numero, funcao: mo.funcaoNome, projeto: r.projeto.nome, quantidade: mo.quantidade, horaEntrada: mo.horaEntrada, horaSaida: mo.horaSaida, tipoHora: mo.tipoHora, percentualExtra: mo.percentualExtra, horas: arredonda2(horas), noturnas: arredonda2(noturnas), valor })
     }
     porDia.set(dia, acc)
   }

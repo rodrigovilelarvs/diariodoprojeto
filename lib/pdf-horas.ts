@@ -3,14 +3,15 @@
 // subtotal de cada semana) e o resumo por pessoa. Mesma paleta do PDF do RDO e dos Relatórios.
 
 import type { RelatorioHoras } from '@/hooks/useEmpresa'
-import { fmtData } from '@/lib/format'
+import { fmtData, numeroRdo } from '@/lib/format'
 import { NOME_DIA_SEMANA } from '@/lib/feriados'
-import { agruparPorSemana } from '@/lib/horas-relatorio'
+import { agruparPorRdo, agruparPorSemana } from '@/lib/horas-relatorio'
 import { ADICIONAL_NOTURNO_PERCENTUAL } from '@/lib/homem-hora'
 import { COR } from '@/lib/pdf'
 
 type RGB = [number, number, number]
 const BRANCO: RGB = [255, 255, 255]
+const FAIXA_RDO: RGB = [232, 244, 251] // faixa da descrição das atividades de cada RDO
 
 const fmt = (n: number) => n.toLocaleString('pt-BR', { maximumFractionDigits: 2 })
 const brl = (n: number) => n.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })
@@ -108,20 +109,26 @@ export async function gerarPdfHoras(
         `${NOME_DIA_SEMANA[d.diaSemana].slice(0, 3).toLowerCase()} ${fmtData(d.data)}`, '', '', rotuloDia,
         String(d.pessoas), num(d.normais), num(d.extras), num(d.noturnas), fmt(d.total), ...(temValor ? [d.valor != null ? brl(d.valor) : '-'] : []),
       ], { fillColor: COR.s2, fontStyle: 'bold', textColor: COR.tp }, corDoDia[d.tipoDia]))
-      for (const l of d.linhas) {
+      // um bloco por RDO: a descrição das atividades em cima e, logo abaixo, a mão de obra daquele serviço
+      const grupos = agruparPorRdo(d.linhas, d.atividades)
+      const varios = grupos.length > 1
+      for (const g of grupos) {
+        const rdo = `RDO #${numeroRdo(g.rdo)}`
+        if (g.texto || varios) {
+          corpo.push([
+            { content: `${rdo} · ${g.projeto} · Atividades executadas:\n${g.texto || 'sem descrição neste RDO'}`, colSpan: temValor ? 10 : 9, styles: { fillColor: FAIXA_RDO, textColor: COR.tp, fontSize: 6.8, halign: 'left', cellPadding: { top: 1.4, bottom: 1.8, left: 4, right: 4 } } },
+          ])
+        }
+      for (const l of g.linhas) {
         const { pessoa, funcao } = partesDoNome(l.funcao)
         const extra = l.tipoHora === 'EXTRA'
         corpo.push(linha([
-          '', funcao ? `${pessoa} - ${funcao}` : pessoa, `${l.horaEntrada}-${l.horaSaida}`, extra ? `Extra ${l.percentualExtra ?? 50}%` : 'Normal',
+          // com vários RDOs no dia, cada linha repete o número (vale mesmo se o bloco passar para outra página)
+          varios ? `   ${rdo}` : '', funcao ? `${pessoa} - ${funcao}` : pessoa, `${l.horaEntrada}-${l.horaSaida}`, extra ? `Extra ${l.percentualExtra ?? 50}%` : 'Normal',
           String(l.quantidade), extra ? '-' : fmt(l.horas), extra ? fmt(l.horas) : '-', num(l.noturnas), fmt(l.horas),
           ...(temValor ? [l.valor != null ? brl(l.valor) : '-'] : []),
         ], { fillColor: BRANCO, textColor: COR.ts, fontSize: 6.5 }))
       }
-      // atividades executadas (observações do RDO), uma faixa por projeto, na largura toda da tabela
-      for (const a of d.atividades) {
-        corpo.push([
-          { content: `Atividades executadas (${a.projeto}):\n${a.texto}`, colSpan: temValor ? 10 : 9, styles: { fillColor: BRANCO, textColor: COR.tp, fontSize: 6.8, halign: 'left', cellPadding: { top: 1.4, bottom: 1.8, left: 4, right: 4 } } },
-        ])
       }
     }
     corpo.push(linha([

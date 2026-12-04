@@ -4,7 +4,7 @@ import { PROJETO_ID, RDO_ANTERIOR_ID, LEITOR_EMAIL } from '../../lib/fake-db-tes
 import { custoDaLinha, horasNoturnas, limparCampoCadastro, mesmaFuncao, nomeComposto, normalizarTipoHora, pessoasDistintas } from '../../lib/homem-hora'
 import { infoDoDia } from '../../lib/feriados'
 import { calcMoHH } from '../../lib/rdo-display'
-import { agruparPorSemana, atalhosDePeriodo, celulaCsv, montarCsv, numeroCsv, semanaDoDia } from '../../lib/horas-relatorio'
+import { agruparPorRdo, agruparPorSemana, atalhosDePeriodo, celulaCsv, montarCsv, numeroCsv, semanaDoDia } from '../../lib/horas-relatorio'
 import { readFileSync } from 'node:fs'
 
 // Modalidade "por homem-hora" (H/H): o projeto é medido por horas trabalhadas, e não por % das atividades.
@@ -18,6 +18,12 @@ import { readFileSync } from 'node:fs'
 
 // ── regras puras ─────────────────────────────────────────────────────────────
 test.describe('regras de hora normal/extra e custo (funções puras)', () => {
+  test('vários RDOs no dia: cada descrição fica com a mão de obra do próprio RDO', () => {
+    const l = (rdoId: string, quem: string) => ({ rdoId, rdo: Number(rdoId), projeto: 'P', quem })
+    const g = agruparPorRdo([l('1', 'a'), l('2', 'b'), l('1', 'c')], [{ rdoId: '2', texto: 'pisos' }])
+    expect(g.map(x => [x.rdo, x.texto, x.linhas.map(i => i.quem)])).toEqual([[1, '', ['a', 'c']], [2, 'pisos', ['b']]])
+  })
+
   test('planilha: números com vírgula decimal (o Excel brasileiro lê "688.5" como 6885 e "8.5" como data)', () => {
     expect(numeroCsv(8.5)).toBe('8,5')
     expect(numeroCsv(688.5)).toBe('688,5')
@@ -358,6 +364,55 @@ test('cadastro de mão de obra: Nome e Função separados e valor da hora só em
     await expect(page.getByLabel('Nome', { exact: true })).toHaveCount(0)
     await expect(page.getByLabel('Valor da hora da nova função')).toHaveCount(0)
     await expect(page.locator('.modal')).not.toContainText('Luiz Teste')
+  } finally {
+    await voltarParaAvanco(admin)
+    await admin.dispose()
+  }
+})
+
+test('exportação com vários RDOs no dia: cada descrição vem em cima da mão de obra do seu RDO', async ({ page, playwright }) => {
+  const admin = await apiComo(playwright)
+  try {
+    await configurarProjeto(admin, { modalidade: 'HOMEM_HORA' })
+    const descrever = async (id: string, texto: string) => expect((await admin.patch('/api/app/rdos/' + id, { data: { observacoes: texto } })).status()).toBe(200)
+    const a = await criarRdo(admin, '2028-03-07', [linha(8, { funcaoNome: 'Ana - Soldadora' })])
+    const b = await criarRdo(admin, '2028-03-07', [linha(6, { funcaoNome: 'Bruno - Caldeireiro' })])
+    await descrever(a, 'Servico do patamar')
+    await descrever(b, 'Servico dos guarda corpos')
+
+    await login(page)
+    await page.goto('/relatorios')
+    const aba = page.getByRole('button', { name: /Horas por dia/ })
+    await expect(async () => {
+      await aba.click()
+      await expect(page.getByTestId('relatorio-horas')).toBeVisible({ timeout: 1500 })
+    }).toPass({ timeout: 20_000 })
+    await page.getByLabel('Data inicial').fill('2028-03-07')
+    await page.getByLabel('Data final').fill('2028-03-07')
+    await page.locator('select').filter({ has: page.locator('option[value="TODOS"]') }).selectOption('TODOS')
+    await expect(page.getByTestId('tabela-horas')).toContainText('07/03/2028')
+
+    const [planilha] = await Promise.all([page.waitForEvent('download'), page.getByRole('button', { name: 'Exportar planilha' }).click()])
+    const csv = readFileSync(await planilha.path(), 'utf8').replace(/^\uFEFF/, '').split('\r\n').map(l => l.split(';'))
+    const nome = csv[0].indexOf('Nome')
+    // ordem: descrição do 1º RDO, sua mão de obra, descrição do 2º RDO, sua mão de obra
+    expect(csv.slice(1, 5).map(l => l[nome])).toEqual(['Atividades executadas: Servico do patamar', 'Ana', 'Atividades executadas: Servico dos guarda corpos', 'Bruno'])
+    const rdo = csv[0].indexOf('RDO')
+    expect(csv[1][rdo]).toBe(csv[2][rdo])
+    expect(csv[3][rdo]).toBe(csv[4][rdo])
+    expect(csv[1][rdo]).not.toBe(csv[3][rdo])
+    expect(csv[5][0]).toBe('TOTAL')
+    expect(csv[5][csv[0].indexOf('Horas')]).toBe('14')
+
+    const [pdfBaixado] = await Promise.all([page.waitForEvent('download'), page.getByTestId('exportar-pdf-horas').click()])
+    const pdf = readFileSync(await pdfBaixado.path(), 'latin1')
+    // (os nomes também aparecem no aviso de funções sem valor, antes da tabela: olha o trecho entre as descrições)
+    const primeiro = pdf.indexOf('Servico do patamar'), segundo = pdf.indexOf('Servico dos guarda corpos')
+    expect(primeiro).toBeGreaterThan(0)
+    expect(segundo).toBeGreaterThan(primeiro)
+    expect(pdf.slice(primeiro, segundo)).toContain('Ana - Soldadora')
+    expect(pdf.slice(primeiro, segundo)).not.toContain('Bruno - Caldeireiro')
+    expect(pdf.slice(segundo)).toContain('Bruno - Caldeireiro')
   } finally {
     await voltarParaAvanco(admin)
     await admin.dispose()
