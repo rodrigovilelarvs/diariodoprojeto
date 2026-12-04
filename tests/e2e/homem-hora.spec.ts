@@ -612,18 +612,30 @@ test('Relatórios: marcar vários projetos filtra a tela, a consulta e o PDF', a
     await page.locator('select').filter({ has: page.locator('option[value="TODOS"]') }).selectOption('TODOS')
 
     const seletor = page.getByTestId('seletor-projetos')
-    await expect(seletor).toContainText('Todos os projetos por homem-hora')
+    await expect(seletor).toHaveValue('Todos os projetos por homem-hora')
     await seletor.click()
-    const painel = page.getByRole('group', { name: 'Escolher projetos' })
-    await painel.getByRole('checkbox', { name: 'Obra Extra HH' }).check()
-    await expect(seletor).toContainText('Obra Extra HH')
+    const lista = page.getByRole('listbox', { name: 'Escolher projetos' })
+    const opcao = (nome: string) => lista.getByRole('option', { name: nome })
+    // digitar no próprio campo filtra a lista
+    await seletor.fill('extra')
+    await expect(lista.getByRole('option')).toHaveCount(1)
+    await opcao('Obra Extra HH').click()
+    await expect(opcao('Obra Extra HH')).toHaveAttribute('aria-selected', 'true')
     await expect(page.getByTestId('relatorio-horas')).not.toContainText('06/06/2028')
+    // apagar a busca (inclusive tecla por tecla) e procurar outro não desmarca o que já estava marcado
+    await seletor.fill('teste')
+    for (let i = 0; i < 8; i++) await seletor.press('Backspace')
+    await expect(opcao('Obra Extra HH')).toHaveAttribute('aria-selected', 'true')
+    await seletor.fill('teste')
     const pedido = page.waitForRequest(r => r.url().includes('/relatorios/horas') && new URL(r.url()).searchParams.get('projetoIds') === `p-extra,${PROJETO_ID}`)
-    await painel.getByRole('checkbox', { name: 'Obra Teste E2E' }).check()
+    await seletor.press('Enter')   // um único encontrado: Enter marca
     await pedido
-    await expect(seletor).toContainText('2 projetos selecionados')
-    await painel.getByRole('button', { name: 'Pronto' }).click()
-    await expect(painel).toHaveCount(0)
+    await seletor.fill('')
+    await expect(opcao('Obra Extra HH')).toHaveAttribute('aria-selected', 'true')
+    await expect(opcao('Obra Teste E2E')).toHaveAttribute('aria-selected', 'true')
+    await seletor.press('Escape')
+    await expect(lista).toHaveCount(0)
+    await expect(seletor).toHaveValue('2 projetos selecionados')
     await expect(page.getByTestId('tabela-horas')).toContainText('06/06/2028')
 
     const [download] = await Promise.all([page.waitForEvent('download'), page.getByTestId('exportar-pdf-horas').click()])
@@ -634,13 +646,15 @@ test('Relatórios: marcar vários projetos filtra a tela, a consulta e o PDF', a
     // visão geral: o mesmo filtro de vários projetos
     await page.getByRole('button', { name: /Visão geral/ }).click()
     await seletor.click()
-    await painel.getByRole('checkbox', { name: 'Obra Extra HH' }).check()
-    const geral = page.waitForRequest(r => /\/api\/app\/relatorios\?/.test(r.url()) && new URL(r.url()).searchParams.get('projetoIds') === `p-extra,${PROJETO_ID}`)
-    await painel.getByRole('checkbox', { name: 'Obra Teste E2E' }).check()
+    await opcao('Obra Extra HH').click()
+    const geral = page.waitForRequest(r => /\/api\/app\/relatorios\?/.test(r.url()) &&new URL(r.url()).searchParams.get('projetoIds') === `p-extra,${PROJETO_ID}`)
+    await opcao('Obra Teste E2E').click()
     await geral
-    await expect(seletor).toContainText('2 projetos selecionados')
-    await painel.getByRole('button', { name: 'Limpar seleção' }).click()
-    await expect(seletor).toContainText('Todos os projetos')
+    await page.getByText('Análise de desempenho').click()   // clicar fora fecha a lista
+    await expect(lista).toHaveCount(0)
+    await expect(seletor).toHaveValue('2 projetos selecionados')
+    await page.getByRole('button', { name: 'Limpar seleção' }).click()
+    await expect(seletor).toHaveValue('Todos os projetos')
   } finally {
     await voltarParaAvanco(admin)
     await admin.dispose()

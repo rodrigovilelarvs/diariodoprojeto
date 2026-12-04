@@ -463,7 +463,7 @@ export const SECOES: Secao[] = [
     titulo: 'Relatórios',
     resumo: 'Indicadores e gráficos de desempenho, com exportação em PDF.',
     blocos: [
-      { t: 'p', x: 'A tela **Relatórios** resume o que está acontecendo nas obras. Use os filtros no topo para escolher o **grupo**, os **projetos** e o **período** (por exemplo, últimos 30 dias). No filtro de projetos você escolhe **um, vários ou todos**: marque os que quiser na lista (há uma busca por nome) e clique em **Pronto**; **Limpar seleção** (ou marcar **Todos os projetos**) volta a considerar todos. A tela e o PDF passam a mostrar só os projetos escolhidos.' },
+      { t: 'p', x: 'A tela **Relatórios** resume o que está acontecendo nas obras. Use os filtros no topo para escolher o **grupo**, os **projetos** e o **período** (por exemplo, últimos 30 dias). No campo de projetos você escolhe **um, vários ou todos**: clique no campo, **digite** parte do nome para achar (se quiser) e clique nos projetos para marcar ou desmarcar. Apagar a busca para procurar outro **não desmarca** os já escolhidos. Para fechar a lista, clique fora dela; o **×** do campo (ou a linha **Todos os projetos**) volta a considerar todos. A tela e o PDF passam a mostrar só os projetos escolhidos.' },
       { t: 'img', src: '/ajuda/relatorios.webp', alt: 'Tela de relatórios', legenda: 'Relatórios com indicadores e gráficos.' },
       {
         t: 'tabela',
