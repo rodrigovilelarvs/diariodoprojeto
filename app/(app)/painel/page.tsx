@@ -633,6 +633,7 @@ function CardsProjetos({ projetos, onNovoRdo, onEditar, onDuplicar, onExcluir }:
 function CardMenu({ onEditar, onNovoRdo, onRelatorio, onDuplicar, onExcluir }: {
   onEditar: () => void; onNovoRdo: () => void; onRelatorio: () => void; onDuplicar: () => void; onExcluir: () => void
 }) {
+  const { pode } = useAppAuth()
   const [aberto, setAberto] = useState(false)
   const [pos, setPos] = useState({ top: 0, right: 0 })
   const ref = useRef<HTMLDivElement>(null)
@@ -690,7 +691,7 @@ function CardMenu({ onEditar, onNovoRdo, onRelatorio, onDuplicar, onExcluir }: {
         }}>
           <button className="cm-opt" onClick={acao(onEditar)}><i className="ti ti-pencil" /> Editar</button>
           <button className="cm-opt" onClick={acao(onNovoRdo)}><i className="ti ti-plus" /> Novo RDO</button>
-          <button className="cm-opt" onClick={acao(onRelatorio)}><i className="ti ti-chart-bar" /> Relatório</button>
+          {pode('ver_relatorios') && <button className="cm-opt" onClick={acao(onRelatorio)}><i className="ti ti-chart-bar" /> Relatório</button>}
           <button className="cm-opt" onClick={acao(onDuplicar)}><i className="ti ti-copy" /> Duplicar</button>
           <div style={{ borderTop: '.5px solid var(--b)' }} />
           <button className="cm-opt cm-opt-danger" onClick={acao(onExcluir)}><i className="ti ti-trash" /> Excluir</button>

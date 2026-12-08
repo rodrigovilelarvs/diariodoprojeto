@@ -59,7 +59,7 @@ function SubmenuProjeto({ projetoId, aberto, onNavegar }: { projetoId: string; a
 export function Sidebar() {
   const pathname = usePathname()
   const searchParams = useSearchParams()
-  const { session, logout } = useAppAuth()
+  const { session, logout, pode } = useAppAuth()
   const { data: pendentes } = useRdos({ status: 'PENDENTE_APROVACAO' })
   const { abrirNovoRdo } = useNovoRdo()
 
@@ -119,7 +119,7 @@ export function Sidebar() {
         {NAV.map(group => (
           <div key={group.group}>
             <span className="nl">{group.group}</span>
-            {group.items.map(item => item.modal ? (
+            {group.items.filter(item => item.href !== '/relatorios' || pode('ver_relatorios')).map(item => item.modal ? (
               <button key={item.href} type="button" className="ni" onClick={() => { fecharMenuMobile(); abrirNovoRdo() }}>
                 <i className={`ti ${item.icon}`} />
                 {item.label}

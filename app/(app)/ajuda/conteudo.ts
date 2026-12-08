@@ -85,7 +85,7 @@ export const SECOES: Secao[] = [
           ['Geral', 'Novo RDO', 'Abre a janela para criar um relatório diário de obra.'],
           ['Projeto', 'Aprovação', 'Tela dedicada aos RDOs que aguardam aprovação (só os pendentes). O número vermelho mostra quantos estão pendentes.'],
           ['Projeto', 'Lista de tarefas', 'Etapas e atividades de cada projeto (EAP).'],
-          ['Projeto', 'Relatórios', 'Indicadores e gráficos de desempenho, com exportação em PDF.'],
+          ['Projeto', 'Relatórios', 'Indicadores e gráficos de desempenho, com exportação em PDF. Só aparece para quem tem a permissão "Ver relatórios".'],
           ['Config.', 'Notificações', 'Escolha quais avisos por e-mail você quer receber.'],
           ['Config.', 'Usuários', 'Equipe, permissões e convites.'],
           ['Config.', 'Dados da empresa', 'Cadastro da empresa, plano e uso.'],
@@ -136,7 +136,7 @@ export const SECOES: Secao[] = [
         x: [
           '**Editar**: altera nome, descrição, contrato, empresa contratada, grupo, status, gestor, foto e datas.',
           '**Novo RDO**: abre a janela de novo RDO com este projeto já selecionado.',
-          '**Relatório**: abre os relatórios filtrados neste projeto.',
+          '**Relatório**: abre a tela de Relatórios (só aparece para quem tem a permissão "Ver relatórios").',
           '**Duplicar**: cria uma cópia do projeto. Você escolhe copiar só as configurações, ou também a estrutura de etapas e atividades (com o progresso zerado). RDOs, fotos e comentários nunca são copiados.',
           '**Excluir**: remove o projeto.',
         ],
@@ -507,7 +507,7 @@ export const SECOES: Secao[] = [
         t: 'tabela',
         cab: ['Permissão', 'O que libera'],
         linhas: [
-          ['Ver relatórios', 'Acessar a tela de Relatórios.'],
+          ['Ver relatórios', 'Acessar a tela de Relatórios. Sem ela, o item some do menu.'],
           ['Emitir RDOs', 'Criar e editar Registros Diários de Obra.'],
           ['Gerenciar tarefas', 'Criar, editar e excluir itens da lista de tarefas (EAP).'],
           ['Aprovar RDOs', 'Aprovar ou rejeitar os RDOs enviados.'],

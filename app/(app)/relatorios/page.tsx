@@ -187,7 +187,24 @@ function MiniKpi({ icon, valor, label, cor, titulo }: { icon: string; valor: Rea
   )
 }
 
+// Sem a permissão "Ver relatórios" o item some do menu; quem chegar pelo endereço vê o aviso
 export default function RelatoriosPage() {
+  const { session, pode } = useAppAuth()
+  if (!session) return null
+  if (pode('ver_relatorios')) return <Relatorios />
+  return (
+    <div className="main">
+      <Topbar titulo="Relatórios" subtitulo="Análise de desempenho" />
+      <div className="content">
+        <p style={{ fontSize: 13, color: 'var(--ts)' }}>
+          Você não tem permissão para ver relatórios. Peça ao administrador da empresa para liberar em Usuários.
+        </p>
+      </div>
+    </div>
+  )
+}
+
+function Relatorios() {
   const { session } = useAppAuth()
   const [grupo, setGrupo]       = useState('')
   const [projetoIds, setProjetoIds] = useState<string[]>([])
